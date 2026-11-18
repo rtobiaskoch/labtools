@@ -30,3 +30,19 @@ test_that("join keeps every result row and blank wells as NA", {
                      read_platemap(qpcr_fixture("r1_platemap.csv")))
   expect_equal(nrow(w), 96); expect_true(is.na(w$sample_name[w$well_position == "H1"]))
 })
+
+test_that("read_platemap tolerates ragged rows without warnings", {
+  # Header has 13 fields, data rows have 14 (an extra stray trailing comma), and one
+  # row is short -- plausible from Excel or hand edits.
+  f <- withr::local_tempfile(fileext = ".csv")
+  rows <- c(",1,2,3,4,5,6,7,8,9,10,11,12",
+            paste0(LETTERS[1:7], ",s_", LETTERS[1:7], strrep(",", 12), ","),
+            "H,s_H")
+  writeLines(rows, f)
+  expect_no_warning(pm <- read_platemap(f))
+  expect_equal(nrow(pm), 96)
+  expect_equal(names(pm), c("well_position", "sample_name"))
+  expect_equal(pm$sample_name[pm$well_position == "G1"], "s_G")
+  expect_equal(pm$sample_name[pm$well_position == "H1"], "s_H")
+  expect_true(is.na(pm$sample_name[pm$well_position == "H12"]))
+})

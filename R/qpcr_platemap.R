@@ -15,17 +15,28 @@
 #'   `sample_name` (character; `NA` for blank wells).
 #' @export
 read_platemap <- function(path) {
-  # Read as a headerless character grid so readr never has to repair the empty
-  # first header cell (that would print a "New names" message).
-  # `path` comes from the caller; `raw_grid` is every CSV cell as text.
-  raw_grid <- readr::read_csv(
-    path,
-    col_names = FALSE,
-    col_types = readr::cols(.default = "c"),
-    na = "",
-    skip_empty_rows = TRUE,
-    show_col_types = FALSE
+  # Read as a headerless character grid. Base read.csv is used (not readr) because
+  # readr/vroom fixes the column count from the first line and warns when later rows
+  # have extra fields (e.g. a stray trailing comma from Excel).
+  # `path` comes from the caller; `field_counts` is the number of fields on each line.
+  field_counts <- utils::count.fields(
+    path, sep = ",", quote = "\"", blank.lines.skip = TRUE
   )
+  # Name as many columns as the widest line so no row is ever truncated; short rows
+  # are padded with NA (fill = TRUE). `raw_grid` is every CSV cell as text.
+  raw_grid <- utils::read.csv(
+    path,
+    header = FALSE,
+    col.names = paste0("col_", seq_len(max(field_counts))),
+    colClasses = "character",
+    na.strings = "",
+    fill = TRUE,
+    blank.lines.skip = TRUE,
+    strip.white = TRUE,
+    check.names = FALSE,
+    encoding = "UTF-8"
+  ) |>
+    tibble::as_tibble()
 
   # Clean every cell: drop a stray BOM, trim padding, and turn "" into NA.
   clean_grid <- raw_grid |>
