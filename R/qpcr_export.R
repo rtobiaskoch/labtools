@@ -130,8 +130,9 @@ save_qpcr_outputs <- function(plots, tables, out_dir, figures) {
 #' @param config Named list, the run config (`config$qpcr$figures` sets the figure size).
 #' @param input_paths Named character vector of input files (see [build_qpcr_run_log()]).
 #' @param qs_metadata QuantStudio run metadata list.
-#' @param zip_path Where to write the zip.
-#' @return `zip_path`.
+#' @param zip_path Where to write the zip (a relative path is relative to the working
+#'   directory at the time of the call).
+#' @return The absolute path of the zip written (equal to `zip_path` when that was absolute).
 #' @export
 export_run_bundle <- function(analysis, plots, config, input_paths, qs_metadata, zip_path) {
   staging_dir <- tempfile("qpcr_bundle_")
@@ -153,6 +154,14 @@ export_run_bundle <- function(analysis, plots, config, input_paths, qs_metadata,
 
   session_path <- file.path(staging_dir, "sessionInfo.txt")
   writeLines(utils::capture.output(print(utils::sessionInfo())), session_path)
+
+  # zip::zip(root = ) changes the working directory while zipping, so a relative
+  # `zip_path` would be resolved inside the (deleted) staging dir. Make it absolute first
+  # (relative paths are anchored at the caller's working directory; absolute ones are
+  # left exactly as given) and make sure its directory exists.
+  is_absolute <- grepl("^(/|~|[A-Za-z]:[/\\\\]|\\\\\\\\)", zip_path)
+  zip_path <- if (is_absolute) path.expand(zip_path) else file.path(getwd(), zip_path)
+  dir.create(dirname(zip_path), recursive = TRUE, showWarnings = FALSE)
 
   # cherry-pick + basenames: the zip has a flat layout with no staging-dir prefix.
   zip::zip(zip_path, files = basename(c(output_paths, config_path, log_path, session_path)),

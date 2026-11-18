@@ -17,10 +17,11 @@ export_run_bundle(analysis, plots, config, input_paths, qs_metadata, zip_path)
 
 \item{qs_metadata}{QuantStudio run metadata list.}
 
-\item{zip_path}{Where to write the zip.}
+\item{zip_path}{Where to write the zip (a relative path is relative to the working
+directory at the time of the call).}
 }
 \value{
-`zip_path`.
+The absolute path of the zip written (equal to `zip_path` when that was absolute).
 }
 \description{
 The zip holds the figures (png + pdf), `wells.csv`, `replicate_summary.csv`,

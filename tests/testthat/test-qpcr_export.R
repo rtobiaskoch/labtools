@@ -100,3 +100,18 @@ test_that("export_run_bundle zips figures, tables, config, log and session info"
       "wells.csv", "replicate_summary.csv", "qc.csv", "run.yaml", "run_log.yaml", "sessionInfo.txt")
   )
 })
+
+test_that("export_run_bundle writes a relative zip_path at that location", {
+  analysis <- build_test_analysis()
+  settings <- test_qpcr_settings("r1")
+  plots <- list(overview = plot_sample_overview(analysis$wells))
+  # Resolve fixture paths before changing directory (they are relative to the tests dir).
+  inputs <- c(results = normalizePath(settings$results_file))
+  work_dir <- withr::local_tempdir()
+  withr::local_dir(work_dir)
+  returned <- export_run_bundle(analysis, plots, list(qpcr = settings), inputs,
+                                list(run_name = "r1"), "sub/rel.zip")
+  expect_true(file.exists("sub/rel.zip"))
+  expect_true(file.exists(returned))
+  expect_equal(basename(returned), "rel.zip")
+})
