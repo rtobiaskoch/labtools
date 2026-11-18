@@ -59,6 +59,14 @@ test_that("a reference label wins over a day token in the same name", {
   expect_equal(out$base_name, "A")
 })
 
+test_that("every matched reference token is removed, the first in config order wins", {
+  tp2 <- list(mode = "simple", pattern = "_d",
+              reference_labels = list("_S" = "S", "_I" = "I"))
+  out <- parse_name_fields(nm(c("A_S_I", "A_I_S", "A_I_d2")), tp2)
+  expect_equal(out$base_name, c("A", "A", "A"))
+  expect_equal(out$timepoint_label, c("S", "S", "I"))
+})
+
 test_that("text fields capture up to the next underscore and stay character", {
   fields <- list(list(name = "rep", mode = "simple", pattern = "_rep", type = "text"))
   out <- parse_name_fields(nm(c("A_repB_d1", "A_d1")), tp, fields)

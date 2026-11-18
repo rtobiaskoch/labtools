@@ -30,5 +30,5 @@ Adds `base_name` (the name with every matched token removed, then trimmed; `NA` 
 blank wells and `""` when nothing is left), `timepoint_label`, `timepoint_day`,
 `timepoint_x` and one column per field. Names without a timepoint get `NA` for the
 timepoint columns. A name that matches both a reference label and a day token counts
-as the reference label (day `NA`); both tokens are removed from its `base_name`.
+as the reference label (day `NA`); every matched token is removed from its `base_name`.
 }

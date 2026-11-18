@@ -96,7 +96,7 @@ extract_token_value <- function(sample_names, token_regex) {
 #' @param timepoint The `timepoint` configuration (see [parse_name_fields()]).
 #' @param ignore_case If `TRUE` upper/lower case is ignored.
 #' @return Tibble with `timepoint_label`, `timepoint_day`, `timepoint_x` and
-#'   `remaining` (the name with the matched timepoint token removed, not yet trimmed).
+#'   `remaining` (the name with the matched timepoint tokens removed, not yet trimmed).
 #' @noRd
 parse_timepoint <- function(sample_names, timepoint, ignore_case = TRUE) {
   n_names <- length(sample_names)
@@ -129,14 +129,11 @@ parse_timepoint <- function(sample_names, timepoint, ignore_case = TRUE) {
   )
   has_reference <- !is.na(reference_index)
 
-  # Remove the winning reference token from the rows it won.
+  # Remove EVERY matching reference token from every name (not just the winning one), so
+  # base_name has all matched tokens removed. (NA names stay NA.)
   remaining_after_reference <- purrr::reduce(
-    seq_along(reference_regexes),
-    function(current, k) {
-      dplyr::if_else(reference_index %in% k,
-                     stringr::str_remove_all(sample_names, reference_regexes[[k]]),
-                     current)
-    },
+    reference_regexes,
+    ~ stringr::str_remove_all(.x, .y),
     .init = sample_names
   )
 
@@ -198,7 +195,7 @@ parse_one_field <- function(sample_names, field, ignore_case = TRUE) {
 #' blank wells and `""` when nothing is left), `timepoint_label`, `timepoint_day`,
 #' `timepoint_x` and one column per field. Names without a timepoint get `NA` for the
 #' timepoint columns. A name that matches both a reference label and a day token counts
-#' as the reference label (day `NA`); both tokens are removed from its `base_name`.
+#' as the reference label (day `NA`); every matched token is removed from its `base_name`.
 #'
 #' @param wells Tibble with a `sample_name` column (e.g. from [classify_samples()]).
 #' @param timepoint List with `mode` (`"simple"` or `"regex"`), `pattern` and optionally
