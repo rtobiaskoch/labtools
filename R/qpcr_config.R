@@ -86,23 +86,42 @@ qpcr_rule_list <- function(qpcr, preset_path = NULL) {
   yaml::read_yaml(preset_path %||% resolve_rules_preset_path(qpcr$rules_preset))
 }
 
+# The first problem with one rule, or NULL when the rule is fine. This is the ONE place
+# that knows what a valid rule looks like: validate_qpcr_config() (via check_one_rule())
+# and the Shiny rules editor both call it. `rule` is a list/row with the four rule keys.
+# Returns list(field, text): `field` is the offending key (NULL when keys are missing) and
+# `text` a plain-language sentence that reads after it, e.g. "'x' is not allowed. ...".
+find_rule_problem <- function(rule) {
+  # A blank or NA cell counts as an empty string.
+  is_blank <- function(value) is.null(value) || length(value) != 1 || is.na(value) || !nzchar(value)
+
+  missing_keys <- setdiff(qpcr_rule_columns, names(rule))
+  if (length(missing_keys) > 0) {
+    return(list(field = NULL, text = paste0("is missing: ", paste(missing_keys, collapse = ", "), ".")))
+  }
+  if (!rule$match_type %in% qpcr_match_types) {
+    return(list(field = "match_type", text = paste0(
+      "'", rule$match_type, "' is not allowed. Use one of: ",
+      paste(qpcr_match_types, collapse = ", "), "."
+    )))
+  }
+  if (!rule$role %in% qpcr_roles) {
+    return(list(field = "role", text = paste0(
+      "'", rule$role, "' is not allowed. Use one of: ", paste(qpcr_roles, collapse = ", "), "."
+    )))
+  }
+  if (is_blank(rule$pattern)) {
+    return(list(field = "pattern", text = "cannot be empty. Type the text to look for."))
+  }
+  NULL
+}
+
 # Check one rule map; `i` is its position, used in the error message.
 check_one_rule <- function(rule, i) {
   key <- paste0("qpcr$rules[[", i, "]]")
-  missing_keys <- setdiff(qpcr_rule_columns, names(rule))
-  if (length(missing_keys) > 0) {
-    abort_config(key, paste0("is missing: ", paste(missing_keys, collapse = ", "), "."))
-  }
-  if (!rule$match_type %in% qpcr_match_types) {
-    abort_config(paste0(key, "$match_type"), paste0(
-      "'", rule$match_type, "' is not allowed. Use one of: ",
-      paste(qpcr_match_types, collapse = ", "), "."
-    ))
-  }
-  if (!rule$role %in% qpcr_roles) {
-    abort_config(paste0(key, "$role"), paste0(
-      "'", rule$role, "' is not allowed. Use one of: ", paste(qpcr_roles, collapse = ", "), "."
-    ))
+  problem <- find_rule_problem(rule)
+  if (!is.null(problem)) {
+    abort_config(if (is.null(problem$field)) key else paste0(key, "$", problem$field), problem$text)
   }
   invisible(rule)
 }

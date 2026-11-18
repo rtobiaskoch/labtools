@@ -74,6 +74,7 @@ match_rule <- function(names, match_type, pattern, ignore_case = TRUE) {
 #' @param ignore_case If `TRUE` (default) upper/lower case is ignored.
 #' @return `wells` with added character columns `sample_type` and `role`.
 #' @export
+#' @importFrom rlang .env
 classify_samples <- function(wells, rules, ignore_case = TRUE) {
   if (!"sample_name" %in% names(wells)) {
     rlang::abort("`wells` must have a `sample_name` column.")
@@ -113,7 +114,9 @@ classify_samples <- function(wells, rules, ignore_case = TRUE) {
     role <- dplyr::if_else(is_blank_standard, "standard", role)
   }
 
-  dplyr::mutate(wells, sample_type = sample_type, role = role)
+  # .env: the right-hand sides are the local vectors above, NOT same-named columns that
+  # `wells` may already have (e.g. when wells are re-classified after a rule edit).
+  dplyr::mutate(wells, sample_type = .env$sample_type, role = .env$role)
 }
 
 #' Stop if any named well has no role

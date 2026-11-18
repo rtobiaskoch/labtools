@@ -66,3 +66,11 @@ test_that("presets round-trip through YAML", {
   r <- read_rules_preset(system.file("presets/qpcr_rules_default.yaml", package = "labtools"))
   expect_equal(read_rules_preset(write_rules_preset(r, f)), r)
 })
+
+test_that("classify_samples re-classifies wells that already have sample_type and role", {
+  wells <- tibble::tibble(sample_name = c("CSU1", "XYZ"), sample_type = c("old", "old"), role = c("sample", "sample"))
+  rules <- tibble::tibble(match_type = "starts_with", pattern = "CSU", sample_type = "isolate", role = "sample")
+  result <- classify_samples(wells, rules)
+  expect_equal(result$sample_type, c("isolate", NA))   # stale "old" is replaced, not kept
+  expect_equal(result$role, c("sample", NA))
+})

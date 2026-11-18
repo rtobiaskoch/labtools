@@ -17,10 +17,11 @@ qpcr_app_server(
 \item{defaults_path}{Path of the defaults YAML (see [qpcr_default_settings()]).}
 }
 \value{
-Invisibly, a list of reactives (`settings`, `wells_parsed`, `curve_status`) so
-  tests and later modules can reach them.
+Invisibly, a list of reactives (`settings`, `settings_rules`, `settings_names`,
+  `wells_classified`, `wells_parsed`, `classification_ok`, `curve_status`) so tests and
+  later modules can reach them.
 }
 \description{
-Wires upload -> classify and parse names -> QC. Each step is a reactive, so changing
+Wires upload -> sample-type rules and name fields (both editable) -> classify and parse names -> QC. Each step is a reactive, so changing
 an upstream input re-runs only what depends on it.
 }

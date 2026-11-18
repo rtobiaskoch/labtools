@@ -7,12 +7,16 @@
 plot_platemap_preview(platemap)
 }
 \arguments{
-\item{platemap}{Tibble from [read_platemap()] (`well_position`, `sample_name`).}
+\item{platemap}{Tibble with `well_position` and `sample_name` (e.g. from
+[read_platemap()]), optionally with `sample_type`.}
 }
 \value{
 A ggplot object.
 }
 \description{
 One tile per well, labelled with the sample name, so a lab member can check at a glance
-that the platemap they uploaded is the one they meant. Blank wells are grey.
+that the platemap they uploaded is the one they meant. Blank wells are light grey.
+If `platemap` also has a `sample_type` column (wells after [classify_samples()],
+reduced to one row per well), tiles are coloured by sample type and named wells with
+no sample type ("unmatched") are red.
 }

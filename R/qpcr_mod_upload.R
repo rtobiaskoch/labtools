@@ -29,35 +29,77 @@ describe_export_format <- function(format) {
   unname(labels[format] %||% format)
 }
 
+# Colour of a named well that matches no rule (the "Sample types" tab shows these in red).
+qpcr_unmatched_colour <- "#E41A1C"
+
+# Fill colours for the plate preview, as a named vector (name = status shown in `status`).
+# Sample types get a qualitative ColorBrewer palette (Set3, interpolated beyond 12 types),
+# unmatched named wells red, blank wells light grey, and (before any classification)
+# named wells light blue. `sample_types` is the character vector of distinct types.
+plate_fill_colours <- function(sample_types) {
+  n_types <- length(sample_types)
+  type_colours <- if (n_types == 0) {
+    character()
+  } else if (n_types <= 12) {
+    RColorBrewer::brewer.pal(max(3, n_types), "Set3")[seq_len(n_types)]
+  } else {
+    grDevices::colorRampPalette(RColorBrewer::brewer.pal(12, "Set3"))(n_types)
+  }
+  c(
+    rlang::set_names(type_colours, sample_types),
+    unmatched = qpcr_unmatched_colour,
+    named = RColorBrewer::brewer.pal(3, "Blues")[[1]],
+    blank = RColorBrewer::brewer.pal(3, "Greys")[[1]]
+  )
+}
+
 #' Plot the platemap as an 8 x 12 plate
 #'
 #' One tile per well, labelled with the sample name, so a lab member can check at a glance
-#' that the platemap they uploaded is the one they meant. Blank wells are grey.
+#' that the platemap they uploaded is the one they meant. Blank wells are light grey.
+#' If `platemap` also has a `sample_type` column (wells after [classify_samples()],
+#' reduced to one row per well), tiles are coloured by sample type and named wells with
+#' no sample type ("unmatched") are red.
 #'
-#' @param platemap Tibble from [read_platemap()] (`well_position`, `sample_name`).
+#' @param platemap Tibble with `well_position` and `sample_name` (e.g. from
+#'   [read_platemap()]), optionally with `sample_type`.
 #' @return A ggplot object.
 #' @export
 plot_platemap_preview <- function(platemap) {
+  is_classified <- "sample_type" %in% names(platemap)
   plate <- platemap |>
     dplyr::mutate(
       # "A1" -> row letter "A" and column number 1 (well_position is letter + number).
       row_letter = stringr::str_sub(.data$well_position, 1, 1),
       column_number = as.integer(stringr::str_sub(.data$well_position, 2)),
-      has_name = !is.na(.data$sample_name)
+      has_name = !is.na(.data$sample_name),
+      # What decides the tile colour: the sample type once classified, else named/blank.
+      status = if (is_classified) {
+        dplyr::case_when(
+          !is.na(.data$sample_type) ~ .data$sample_type,
+          .data$has_name ~ "unmatched",
+          TRUE ~ "blank"
+        )
+      } else {
+        dplyr::if_else(.data$has_name, "named", "blank")
+      }
     )
+  sample_types <- if (is_classified) sort(unique(stats::na.omit(plate$sample_type))) else character()
+  # Legend only for the sample types (and "unmatched" when there is any), not for "blank".
+  legend_breaks <- if (is_classified) c(sample_types, intersect("unmatched", plate$status)) else NULL
 
   ggplot2::ggplot(plate, ggplot2::aes(x = .data$column_number, y = .data$row_letter)) +
-    ggplot2::geom_tile(ggplot2::aes(fill = .data$has_name), colour = "white") +
+    ggplot2::geom_tile(ggplot2::aes(fill = .data$status), colour = "white") +
     # na.rm: blank wells have no label, which is expected, not a warning.
     ggplot2::geom_text(ggplot2::aes(label = .data$sample_name), size = 2.4, na.rm = TRUE) +
     # Row A at the top and columns 1-12 along the top, like the physical plate.
     ggplot2::scale_y_discrete(limits = rev, name = NULL) +
     ggplot2::scale_x_continuous(breaks = 1:12, position = "top", name = NULL, expand = c(0, 0)) +
-    # Named wells light blue, blank wells light grey (ColorBrewer "Blues" / "Greys").
     ggplot2::scale_fill_manual(
-      values = c(`TRUE` = RColorBrewer::brewer.pal(3, "Blues")[[1]],
-                 `FALSE` = RColorBrewer::brewer.pal(3, "Greys")[[1]]),
-      guide = "none"
+      values = plate_fill_colours(sample_types),
+      breaks = legend_breaks,
+      name = "Sample type",
+      guide = if (is_classified) "legend" else "none"
     ) +
     ggplot2::theme_classic() +
     ggplot2::theme(axis.line = ggplot2::element_blank(), axis.ticks = ggplot2::element_blank())
