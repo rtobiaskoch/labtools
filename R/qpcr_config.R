@@ -113,6 +113,10 @@ find_rule_problem <- function(rule) {
   if (is_blank(rule$pattern)) {
     return(list(field = "pattern", text = "cannot be empty. Type the text to look for."))
   }
+  # The sample type is the label on the plots, so it needs some text.
+  if (is_blank(rule$sample_type)) {
+    return(list(field = "sample_type", text = "cannot be empty. Type the label to show on plots."))
+  }
   NULL
 }
 

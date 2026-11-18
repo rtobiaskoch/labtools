@@ -214,3 +214,49 @@ test_that("list-of-maps rules (as in run.yaml) seed the editor too", {
     expect_equal(session$returned(), default_rules())
   })
 })
+
+test_that("the visible rules table is redrawn when the initial rules change", {
+  source_rules <- shiny::reactiveVal(default_rules())
+  seen <- record_datatable_data()
+  shiny::testServer(mod_rules_server, args = list(
+    wells = shiny::reactive(prepared_wells("surv")), initial_rules = source_rules
+  ), {
+    invisible(output$rules_table)
+    expect_equal(last_datatable_with(seen, "pattern")$pattern[1], "CSU")
+    new_rules <- tibble::tibble(match_type = "contains", pattern = "QQQ_NEW",
+                                sample_type = "fresh", role = "sample")
+    source_rules(new_rules)
+    session$flushReact()
+    invisible(output$rules_table)
+    # The table the browser is given now holds the new rule, not the old ones.
+    expect_equal(last_datatable_with(seen, "pattern")$pattern, "QQQ_NEW")
+    session$setInputs(rules_table_cell_edit = data.frame(row = 1, col = 1, value = "EDITED"))
+    expect_equal(session$returned()$pattern, "EDITED")   # edits target the visible (new) rows
+  })
+})
+
+test_that("pushing table changes to the browser keeps the row selection", {
+  pushed <- list()
+  testthat::local_mocked_bindings(
+    replaceData = function(proxy, data, ..., clearSelection = "all") {
+      pushed[[length(pushed) + 1]] <<- clearSelection
+    },
+    .package = "DT"
+  )
+  shiny::testServer(mod_rules_server, args = list(
+    wells = shiny::reactive(prepared_wells("surv")),
+    initial_rules = shiny::reactive(default_rules())
+  ), {
+    session$setInputs(rules_table_cell_edit = data.frame(row = 1, col = 1, value = "BOU2"))
+    session$setInputs(rules_table_rows_selected = 2, move_up = 1)
+    session$setInputs(remove_rule = 1)
+  })
+  expect_length(pushed, 3)
+  expect_true(all(unlist(pushed) == "none"))
+})
+
+test_that("an empty sample type is reported as a rule problem", {
+  rules <- default_rules()
+  rules$sample_type[3] <- ""
+  expect_match(describe_rule_problems(rules), "^Rule 3 \\(sample_type\\).*cannot be empty")
+})

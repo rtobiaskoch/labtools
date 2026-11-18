@@ -46,3 +46,26 @@ prepared_wells <- function(run) {
     classify_samples(rules_from_config(settings$rules), settings$ignore_case) |>
     parse_name_fields(settings$timepoint, settings$fields, settings$ignore_case)
 }
+
+# Record the data every DT::datatable() call is given (DT sends the rows in a second,
+# server-side request, so the rendered JSON in `output` does not contain them).
+record_datatable_data <- function(env = parent.frame()) {
+  seen <- new.env()
+  seen$data <- list()
+  real_datatable <- DT::datatable
+  testthat::local_mocked_bindings(
+    datatable = function(data, ...) {
+      seen$data[[length(seen$data) + 1]] <- data
+      real_datatable(data, ...)
+    },
+    .package = "DT", .env = env
+  )
+  seen
+}
+
+# The most recent table recorded by record_datatable_data() that has a `column` (a module
+# can draw several DT tables, e.g. rules, reference labels, fields and a preview).
+last_datatable_with <- function(seen, column) {
+  with_column <- purrr::keep(seen$data, ~ column %in% names(.x))
+  with_column[[length(with_column)]]
+}

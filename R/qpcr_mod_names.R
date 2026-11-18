@@ -259,7 +259,10 @@ mod_names_server <- function(id, wells_classified, initial, ignore_case = shiny:
       current_state_value(last_valid_state(), initial_settings()) %||% entered_settings()
     })
 
-    # ---- the two editable tables (drawn once; later changes go through the proxy) ----
+    # ---- the two editable tables ----
+    # Drawn again when the initial settings change (the renderDT blocks read
+    # initial_settings()); the user's own changes go through the proxy, which keeps the
+    # row selection (clearSelection = "none").
     draw_table <- function(table, column_names) {
       DT::datatable(
         shiny::isolate(table()), rownames = FALSE, editable = "cell", selection = "single",
@@ -283,7 +286,8 @@ mod_names_server <- function(id, wells_classified, initial, ignore_case = shiny:
     wire_table <- function(prefix, table_id, state, table, proxy, new_row) {
       store <- function(new_table) {
         state(list(source = initial_settings(), value = new_table))
-        DT::replaceData(proxy, new_table, resetPaging = FALSE, rownames = FALSE)
+        DT::replaceData(proxy, new_table, resetPaging = FALSE, rownames = FALSE,
+                        clearSelection = "none")
       }
       shiny::observeEvent(input[[paste0(table_id, "_cell_edit")]], {
         edit <- input[[paste0(table_id, "_cell_edit")]]
@@ -299,6 +303,8 @@ mod_names_server <- function(id, wells_classified, initial, ignore_case = shiny:
           return()
         }
         store(table()[-row, ])
+        # Keep a row selected: the one that moved into the removed row's place (or the last).
+        DT::selectRows(proxy, if (nrow(table()) == 0) NULL else min(row, nrow(table())))
       })
     }
     wire_table("reference", "reference_table", reference_state, reference_table,

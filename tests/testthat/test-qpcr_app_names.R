@@ -175,3 +175,40 @@ test_that("the Sample types and Name fields tabs hold the new modules", {
   expect_match(html, "names-timepoint_controls")  # mode/pattern inputs are drawn by the module server
   expect_match(html, "figures_gate")
 })
+
+test_that("the name tables are redrawn when the initial settings change, and keep selection", {
+  source_settings <- shiny::reactiveVal(NULL)
+  seen <- record_datatable_data()
+  shiny::testServer(mod_names_server, args = list(
+    wells_classified = shiny::reactive(prepared_wells("r2")), initial = source_settings
+  ), {
+    invisible(output$reference_table)
+    expect_equal(last_datatable_with(seen, "key")$key, "_S")
+    source_settings(list(
+      timepoint = list(mode = "simple", pattern = "_d", reference_labels = list("_QQQ" = "Q")),
+      fields = list(list(name = "zzfield", mode = "simple", pattern = "_p", type = "number"))
+    ))
+    session$flushReact()
+    invisible(output$reference_table)
+    expect_equal(last_datatable_with(seen, "key")$key, "_QQQ")
+    invisible(output$fields_table)
+    expect_equal(last_datatable_with(seen, "name")$name, "zzfield")
+  })
+
+  pushed <- list()
+  testthat::local_mocked_bindings(
+    replaceData = function(proxy, data, ..., clearSelection = "all") {
+      pushed[[length(pushed) + 1]] <<- clearSelection
+    },
+    .package = "DT"
+  )
+  shiny::testServer(mod_names_server, args = list(
+    wells_classified = shiny::reactive(prepared_wells("r2")), initial = shiny::reactive(NULL)
+  ), {
+    session$setInputs(add_field = 1)
+    session$setInputs(fields_table_cell_edit = data.frame(row = 1, col = 0, value = "passage"))
+    session$setInputs(fields_table_rows_selected = 1, remove_field = 1)
+  })
+  expect_length(pushed, 3)
+  expect_true(all(unlist(pushed) == "none"))
+})

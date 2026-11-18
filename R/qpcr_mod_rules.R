@@ -171,9 +171,13 @@ mod_rules_server <- function(id, wells, initial_rules, ignore_case = shiny::reac
     load_problem <- shiny::reactiveVal(character())
 
     # ---- the editable table ----
-    # The table is drawn once per initial rule set; later changes go through the proxy
-    # (replaceData) so the browser keeps the selection and scroll position.
+    # The table is drawn again whenever the initial rules change (reading initial_table()
+    # makes that a dependency; e.g. a run.yaml is uploaded). The user's own changes go
+    # through the proxy (replaceData with clearSelection = "none") so the browser keeps
+    # the row selection and scroll position; working_table() is isolated so each edit does
+    # not redraw the whole table.
     output$rules_table <- DT::renderDT({
+      initial_table()
       DT::datatable(
         shiny::isolate(working_table()),
         rownames = FALSE, editable = "cell", selection = "single",
@@ -183,7 +187,10 @@ mod_rules_server <- function(id, wells, initial_rules, ignore_case = shiny::reac
     })
     table_proxy <- DT::dataTableProxy("rules_table", session = session)
     show_table <- function(new_table) {
-      DT::replaceData(table_proxy, new_table, resetPaging = FALSE, rownames = FALSE)
+      # clearSelection = "none": by default replaceData() deselects every row, and the user
+      # would have to re-select before pressing Move up / Remove again.
+      DT::replaceData(table_proxy, new_table, resetPaging = FALSE, rownames = FALSE,
+                      clearSelection = "none")
     }
 
     # Select the single selected row (NULL when none).
@@ -214,6 +221,8 @@ mod_rules_server <- function(id, wells, initial_rules, ignore_case = shiny::reac
       }
       set_table(working_table()[-row, ])
       show_table(working_table())
+      # Keep a row selected: the one that moved into the removed row's place (or the last).
+      DT::selectRows(table_proxy, if (nrow(working_table()) == 0) NULL else min(row, nrow(working_table())))
     })
 
     # Swap the selected row with its neighbour (offset -1 = up, +1 = down).
