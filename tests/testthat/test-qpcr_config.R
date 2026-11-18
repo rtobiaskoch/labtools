@@ -62,6 +62,15 @@ test_that("validate_qpcr_config rejects field names that clash with existing col
   expect_error(validate_qpcr_config(config), "timepoint_day", class = "qpcr_config_error")
 })
 
+test_that("validate_qpcr_config rejects field names that clash with replicate-summary columns", {
+  # summarise_replicates() adds these columns; a field with the same name would be overwritten.
+  config <- valid_test_config()
+  config$qpcr$fields <- list(list(name = "n_wells", mode = "simple", pattern = "_n"))
+  expect_error(validate_qpcr_config(config), "n_wells", class = "qpcr_config_error")
+  config$qpcr$fields <- list(list(name = "mean_cq", mode = "simple", pattern = "_m"))
+  expect_error(validate_qpcr_config(config), "mean_cq", class = "qpcr_config_error")
+})
+
 test_that("validate_qpcr_config checks input files and y_var", {
   config <- valid_test_config()
   config$qpcr$results_file <- "no/such/file.xls"

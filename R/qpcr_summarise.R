@@ -4,6 +4,12 @@
 # quantities on the log10 scale: copy numbers span orders of magnitude, so an arithmetic
 # mean would be dominated by the highest well. Only detected wells enter the means.
 
+# Columns summarise_replicates() adds to the grouping columns, in output order (single
+# source of truth: the summary selects exactly these, and validate_qpcr_config() in
+# R/qpcr_config.R reserves them so no name field can share a name with them).
+qpcr_summary_columns <- c("n_wells", "n_detected", "mean_cq", "mean_log10_quantity",
+                          "split_detection")
+
 # Mean of a numeric vector, NA_real_ (not NaN) when the vector is empty.
 mean_or_na <- function(x) {
   if (length(x) == 0) NA_real_ else mean(x)
@@ -40,5 +46,7 @@ summarise_replicates <- function(wells, field_names = character()) {
       ),
       split_detection = .data$n_detected > 0 & .data$n_detected < .data$n_wells,
       .groups = "drop"
-    )
+    ) |>
+    # Fixes the output columns to the shared constant (errors if the two ever drift).
+    dplyr::select(dplyr::all_of(c(group_columns, qpcr_summary_columns)))
 }

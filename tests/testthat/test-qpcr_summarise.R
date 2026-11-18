@@ -19,3 +19,10 @@ test_that("only detected wells enter the means and nothing is printed", {
   expect_equal(out$n_wells, 3); expect_equal(out$n_detected, 2)
   expect_equal(out$mean_cq, 25); expect_true(out$split_detection)
 })
+
+test_that("summary adds exactly the columns in qpcr_summary_columns", {
+  # validate_qpcr_config() reserves these names, so the constant must match the output.
+  out <- summarise_replicates(prepared_wells("r1"))
+  group_columns <- c("target", "sample_type", "role", "base_name", "timepoint_label", "timepoint_x")
+  expect_equal(setdiff(names(out), group_columns), qpcr_summary_columns)
+})

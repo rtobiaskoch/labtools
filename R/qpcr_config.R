@@ -22,7 +22,9 @@ qpcr_y_vars <- c("cq", "log10_quantity")
 
 # Columns the reader, platemap join, classifier and name parser already create. A name
 # field with one of these names would be silently renamed by dplyr::bind_cols(), so
-# validate_qpcr_config() rejects it.
+# validate_qpcr_config() rejects it. The replicate-summary columns
+# (`qpcr_summary_columns`, R/qpcr_summarise.R) are reserved too; they are added at check
+# time in check_one_field() because qpcr_summarise.R is loaded after this file.
 qpcr_reserved_columns <- c(
   "well_position", "target", "task", "reporter", "cq_raw", "cq", "quantity", "slope",
   "intercept", "r2", "efficiency", "amp_status", "format", "omit", "detected",
@@ -123,9 +125,10 @@ check_one_field <- function(field, i, ignore_case) {
   if (!nzchar(field_name)) {
     abort_config(paste0(key, "$name"), "is missing.")
   }
-  if (field_name %in% qpcr_reserved_columns) {
+  if (field_name %in% c(qpcr_reserved_columns, qpcr_summary_columns)) {
     abort_config(paste0(key, "$name"), paste0(
-      "'", field_name, "' is already a column of the wells table. Choose another name."
+      "'", field_name, "' is already a column of the wells or replicate-summary table. ",
+      "Choose another name."
     ))
   }
   check_name_pattern(paste0(key, "$pattern"), field$mode, field$pattern,
