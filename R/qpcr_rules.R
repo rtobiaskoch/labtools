@@ -27,6 +27,12 @@ qpcr_rule_columns <- c("match_type", "pattern", "sample_type", "role")
 #' @return Logical vector the same length as `names`. `NA` names give `FALSE`.
 #' @export
 match_rule <- function(names, match_type, pattern, ignore_case = TRUE) {
+  # A blank pattern cell is easy to leave in the rules editor. stringr would only warn
+  # and match nothing, so fail loudly instead. (`pattern` comes from the caller/rules.)
+  if (length(pattern) != 1 || is.na(pattern) || !nzchar(pattern)) {
+    rlang::abort("the pattern is empty.", class = "qpcr_rule_error")
+  }
+
   # Literal (fixed) matcher for the three plain match types; the regex matcher is
   # built below. `pattern` and `ignore_case` come from this function's arguments.
   fixed_pattern <- stringr::fixed(pattern, ignore_case = ignore_case)
@@ -47,9 +53,9 @@ match_rule <- function(names, match_type, pattern, ignore_case = TRUE) {
       }
     ),
     rlang::abort(
-      paste0("Unknown match_type '", match_type, "'. Use one of: ",
+      paste0("unknown match_type '", match_type, "'. Use one of: ",
              "starts_with, contains, ends_with, regex."),
-      class = "qpcr_rule_error"
+      class = c("qpcr_rule_type_error", "qpcr_rule_error")
     )
   )
 
@@ -74,21 +80,19 @@ classify_samples <- function(wells, rules, ignore_case = TRUE) {
   }
 
   # One logical vector per rule (TRUE where that rule matches the well's name).
-  # imap passes the rule's position as `i` so errors can say which rule is broken.
-  hits <- purrr::imap(
-    purrr::pmap(rules[qpcr_rule_columns[1:2]], list),
-    function(rule, i) {
-      tryCatch(
-        match_rule(wells$sample_name, rule$match_type, rule$pattern, ignore_case),
-        qpcr_rule_error = function(e) {
-          rlang::abort(
-            paste0("Invalid pattern in rule ", i, ": ", conditionMessage(e)),
-            class = "qpcr_rule_error"
-          )
-        }
-      )
-    }
-  )
+  # A plain lapply is used on purpose: purrr::map/imap wrap errors in
+  # `purrr_error_indexed`, which would hide the `qpcr_rule_error` class and add
+  # "In index: 2" noise. The tryCatch below re-signals with the rule number `i`.
+  hits <- lapply(seq_len(nrow(rules)), function(i) {
+    tryCatch(
+      match_rule(wells$sample_name, rules$match_type[[i]], rules$pattern[[i]], ignore_case),
+      qpcr_rule_error = function(e) {
+        # An unknown match_type is a problem with the rule, not its pattern.
+        prefix <- if (inherits(e, "qpcr_rule_type_error")) "Invalid rule " else "Invalid pattern in rule "
+        rlang::abort(paste0(prefix, i, ": ", conditionMessage(e)), class = "qpcr_rule_error")
+      }
+    )
+  })
 
   # First matching rule per well: walk the rules from last to first, letting each
   # earlier match overwrite the later ones, so the lowest index survives.

@@ -9,7 +9,27 @@ test_that("match_rule reports invalid regex by rule", {
   expect_error(match_rule("x", "regex", "CSU("), class = "qpcr_rule_error")
   rules <- tibble::tibble(match_type = c("contains", "regex"), pattern = c("a", "CSU("),
                           sample_type = c("s", "t"), role = c("sample", "sample"))
-  expect_error(classify_samples(tibble::tibble(sample_name = "x"), rules), "rule 2")
+  err <- expect_error(classify_samples(tibble::tibble(sample_name = "x"), rules),
+                      "rule 2", class = "qpcr_rule_error")
+  expect_false(grepl("In index", conditionMessage(err)))   # no purrr internals leak out
+  # an unknown match_type is also a classed rule error naming the rule
+  bad_type <- tibble::tibble(match_type = "equals", pattern = "a", sample_type = "s", role = "sample")
+  expect_error(classify_samples(tibble::tibble(sample_name = "x"), bad_type),
+               "Invalid rule 1", class = "qpcr_rule_error")
+})
+
+test_that("empty or NA patterns are rule errors, not silent non-matches", {
+  expect_no_warning(
+    expect_error(match_rule("x", "contains", ""), class = "qpcr_rule_error")
+  )
+  expect_error(match_rule("x", "regex", NA_character_), class = "qpcr_rule_error")
+  rules <- tibble::tibble(match_type = c("contains", "starts_with", "regex"),
+                          pattern = c("a", "b", ""),
+                          sample_type = "s", role = "sample")
+  expect_no_warning(
+    expect_error(classify_samples(tibble::tibble(sample_name = "x"), rules),
+                 "rule 3.*empty", class = "qpcr_rule_error")
+  )
 })
 
 test_that("first matching rule wins and unmatched are NA", {
