@@ -28,14 +28,31 @@ test_that("upload module joins the platemap onto the results (96 wells)", {
 
 test_that("run info names the run and the detected export type", {
   shiny::testServer(mod_upload_server, {
-    # A D&A 'Results' export reads fine (the reader's message becomes a notification)
-    # and the run info says copies are not available from it.
+    # A D&A 'Results' export reads fine and the run info says copies are not available.
     session$setInputs(results = file_input("r1_results.xls", "r1_results.xls"),
                       platemap = file_input("r1_platemap.csv", "p.csv"))
     expect_equal(nrow(session$returned$wells()), 96)
     expect_match(output$run_info$html, "Run name")
     expect_match(output$run_info$html, "no copy numbers")
   })
+})
+
+test_that("the reader's 'no quantities' message becomes a notification, not console noise", {
+  # Replace shiny::showNotification so the test can see what the user would be shown.
+  shown <- character()
+  testthat::local_mocked_bindings(
+    showNotification = function(ui, ...) shown <<- c(shown, as.character(ui)),
+    .package = "shiny"
+  )
+  shiny::testServer(mod_upload_server, {
+    session$setInputs(results = file_input("r1_results.xls", "r1_results.xls"),
+                      platemap = file_input("r1_platemap.csv", "p.csv"))
+    # The message must be muffled (nothing leaks to the console) ...
+    expect_no_message(session$returned$results())
+  })
+  # ... and shown to the user instead, pointing them to the right export.
+  expect_length(shown, 1)
+  expect_match(shown, "Standard Curve Result")
 })
 
 test_that("upload module shows the reader's own message for the wrong export", {
@@ -132,6 +149,18 @@ test_that("curve cards are green with copies and amber with the reason without",
     slope = NA_real_, r2 = NA_real_, efficiency = NA_real_, n_standards_detected = 1L)))
   expect_match(bad, "Copies not available"); expect_match(bad, "warning")
   expect_match(bad, "Only 1 standard well amplified.")
+})
+
+test_that("the app's parsed wells equal analyse_qpcr_run()'s wells for the same settings", {
+  results_input <- file_input("r1_stdcurve.xls", "r1.xls")
+  platemap_input <- file_input("r1_platemap.csv", "p.csv")
+  withr::local_dir(test_path("../.."))
+  settings <- qpcr_default_settings()
+  expected <- analyse_qpcr_run(results_input$datapath, platemap_input$datapath, settings)$wells
+  shiny::testServer(qpcr_app_server, {
+    session$setInputs(`upload-results` = results_input, `upload-platemap` = platemap_input)
+    expect_equal(wells_parsed(), expected)
+  })
 })
 
 test_that("qpcr_app_ui has the six tabs in order", {

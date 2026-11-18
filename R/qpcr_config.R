@@ -267,6 +267,23 @@ resolve_qpcr_rules <- function(qpcr, preset_path = NULL) {
   rules_from_config(qpcr_rule_list(qpcr, preset_path))
 }
 
+#' Classify wells with a run's rules, then parse timepoints and name fields
+#'
+#' The one place where the rules and name settings of a run are applied to wells. Both
+#' [analyse_qpcr_run()] and the Shiny app call it, so they cannot drift apart.
+#'
+#' @param wells Tibble from [join_platemap()] (reader output with a `sample_name` column).
+#' @param qpcr The `qpcr` block of a run config (uses `rules`/`rules_preset`, `ignore_case`,
+#'   `timepoint` and `fields`; a missing `fields` means no name fields).
+#' @return `wells` with `sample_type`, `role`, `base_name` and the timepoint and field
+#'   columns added (see [classify_samples()] and [parse_name_fields()]).
+#' @export
+classify_and_parse_wells <- function(wells, qpcr) {
+  wells |>
+    classify_samples(resolve_qpcr_rules(qpcr), ignore_case = qpcr$ignore_case) |>
+    parse_name_fields(qpcr$timepoint, qpcr$fields %||% list(), ignore_case = qpcr$ignore_case)
+}
+
 #' Analyse one QuantStudio run
 #'
 #' Reads the results export, joins the platemap names, classifies the wells with the
@@ -285,12 +302,12 @@ analyse_qpcr_run <- function(results_path, platemap_path, qpcr) {
   fields <- qpcr$fields %||% list()
 
   # The same chain the targets pipeline runs as separate targets
-  # (modules/quantstudio/_targets.R): read -> join -> classify -> parse.
+  # (modules/quantstudio/_targets.R): read -> join -> classify -> parse. The last two
+  # steps are shared with the app through classify_and_parse_wells().
   wells <- results_path |>
     read_quantstudio_results(require_amp = qpcr$detection$require_amp) |>
     join_platemap(read_platemap(platemap_path)) |>
-    classify_samples(resolve_qpcr_rules(qpcr), ignore_case = qpcr$ignore_case) |>
-    parse_name_fields(qpcr$timepoint, fields, ignore_case = qpcr$ignore_case)
+    classify_and_parse_wells(qpcr)
 
   list(
     wells = wells,

@@ -85,12 +85,15 @@ qpcr_app_server <- function(input, output, session,
   ))
 
   # Wells after classification and name parsing: the input to QC and (later) the figures.
+  # Uses the same helper as analyse_qpcr_run(), fed with the settings above.
   wells_parsed <- shiny::reactive({
+    qpcr <- settings()
+    qpcr$rules <- settings_rules()
     names_settings <- settings_names()
-    upload$wells() |>
-      classify_samples(rules_from_config(settings_rules()), ignore_case = names_settings$ignore_case) |>
-      parse_name_fields(names_settings$timepoint, names_settings$fields,
-                        ignore_case = names_settings$ignore_case)
+    qpcr$timepoint <- names_settings$timepoint
+    qpcr$fields <- names_settings$fields
+    qpcr$ignore_case <- names_settings$ignore_case
+    classify_and_parse_wells(upload$wells(), qpcr)
   })
 
   # ---- step 3: QC ----

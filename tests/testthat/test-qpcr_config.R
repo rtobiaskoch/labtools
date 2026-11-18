@@ -148,3 +148,13 @@ test_that("qpcr_default_settings explains a missing defaults file", {
   expect_error(qpcr_default_settings(file.path(withr::local_tempdir(), "nope.yaml")),
                "not found")
 })
+
+test_that("classify_and_parse_wells classifies, parses and treats missing fields as none", {
+  qp <- test_qpcr_settings("r1"); qp$fields <- NULL
+  joined <- qp$results_file |>
+    read_quantstudio_results() |>
+    join_platemap(read_platemap(qp$platemap_file))
+  out <- classify_and_parse_wells(joined, qp)
+  expect_true(all(c("role", "sample_type", "base_name", "timepoint_label") %in% names(out)))
+  expect_equal(out, prepared_wells("r1"))
+})
