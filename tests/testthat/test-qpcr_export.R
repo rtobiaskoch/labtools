@@ -56,15 +56,10 @@ test_that("write_run_config accepts rules already given as a list of maps", {
   expect_equal(rules_from_config(yaml::read_yaml(f)$qpcr$rules), rules_from_config(settings$rules))
 })
 
-# Hand-built analysis for r1 (Task 9's analyse_qpcr_run() will supersede this).
+# Analysis bundle for a fixture run, built the way the app and pipeline build it.
 build_test_analysis <- function(run = "r1") {
-  wells <- prepared_wells(run)
-  list(
-    wells = wells,
-    qc = check_run_qc(wells),
-    curve_status = assess_standard_curve(wells),
-    summary = summarise_replicates(wells)
-  )
+  settings <- test_qpcr_settings(run)
+  analyse_qpcr_run(settings$results_file, settings$platemap_file, settings)
 }
 
 test_that("save_qpcr_outputs writes png, pdf and csv per name without warnings", {
@@ -84,11 +79,7 @@ test_that("save_qpcr_outputs writes png, pdf and csv per name without warnings",
 test_that("export_run_bundle zips figures, tables, config, log and session info", {
   analysis <- build_test_analysis()
   settings <- test_qpcr_settings("r1")
-  plots <- list(
-    timecourse = plot_timecourse(analysis$wells, analysis$summary),
-    overview = plot_sample_overview(analysis$wells),
-    standard_curve = plot_standard_curve(analysis$wells, analysis$curve_status)
-  )
+  plots <- make_qpcr_plots(analysis, settings)
   config <- list(analysis_name = "t", qpcr = settings)
   zip_path <- withr::local_tempfile(fileext = ".zip")
   expect_equal(export_run_bundle(analysis, plots, config,

@@ -1,0 +1,311 @@
+# qpcr_config.R -- check a qPCR run config and turn it into an analysis and figures.
+#
+# The Shiny app and the {targets} pipeline share one config shape (see
+# modules/quantstudio/config/default.yaml and run.yaml). This file holds:
+#   * validate_qpcr_config()  checks the `qpcr:` block before anything is read,
+#   * resolve_qpcr_rules()    gives the rules tibble (from the config or the rules preset),
+#   * analyse_qpcr_run()      read -> join platemap -> classify -> parse names -> QC,
+#                             standard-curve check and replicate summary,
+#   * make_qpcr_plots()       the three figures, with the y-axis and "no timepoints"
+#                             fallbacks the app and pipeline both need.
+# Nothing here writes to disk.
+
+# ---- vocabularies (single source of truth for this file) ----------------------------
+
+# Allowed values of a rule's `match_type` (mirrors match_rule()) and `role` (the roles the
+# QC, summary and plot code rely on).
+qpcr_match_types <- c("starts_with", "contains", "ends_with", "regex")
+qpcr_roles <- c("sample", "standard", "neg_control", "pos_control")
+
+# Allowed `figures$y_var` values (mirrors plot_timecourse()).
+qpcr_y_vars <- c("cq", "log10_quantity")
+
+# Columns the reader, platemap join, classifier and name parser already create. A name
+# field with one of these names would be silently renamed by dplyr::bind_cols(), so
+# validate_qpcr_config() rejects it.
+qpcr_reserved_columns <- c(
+  "well_position", "target", "task", "reporter", "cq_raw", "cq", "quantity", "slope",
+  "intercept", "r2", "efficiency", "amp_status", "format", "omit", "detected",
+  "sample_name", "sample_type", "role", "base_name", "timepoint_label", "timepoint_day",
+  "timepoint_x"
+)
+
+# Message shown in place of the timecourse when no sample name has a timepoint.
+# ASCII " - " rather than an em dash: the default pdf() device cannot encode U+2014 and
+# warns when the figure is saved.
+qpcr_no_timepoint_message <- "No timepoints found in sample names - check the timepoint pattern."
+
+# ---- internal helpers ---------------------------------------------------------------
+
+# Stop with a config error. Every message starts with the offending key (e.g.
+# "qpcr$rules[[2]]$role") so the user knows exactly which line of run.yaml to fix.
+abort_config <- function(key, problem) {
+  rlang::abort(paste0("`", key, "` ", problem), class = "qpcr_config_error")
+}
+
+#' Find the rules preset file
+#'
+#' Uses `path` as given when it exists relative to the working directory (the pipeline
+#' runs from the project root, where `inst/presets/...` exists). Otherwise looks it up in
+#' the installed package, so `"inst/presets/qpcr_rules_default.yaml"` also works from an
+#' installed copy of labtools (e.g. the hosted app).
+#'
+#' @param path Path from `config$qpcr$rules_preset`.
+#' @return The path of an existing file.
+#' @noRd
+resolve_rules_preset_path <- function(path) {
+  if (is.null(path) || length(path) != 1 || is.na(path) || !nzchar(path)) {
+    abort_config("qpcr$rules_preset", "is missing, and the config has no `rules` either.")
+  }
+  if (file.exists(path)) {
+    return(path)
+  }
+  installed_path <- system.file(sub("^inst/", "", path), package = "labtools")
+  if (!nzchar(installed_path)) {
+    abort_config("qpcr$rules_preset", paste0("file not found: '", path, "'."))
+  }
+  installed_path
+}
+
+# The run's rules as a list of rule maps (the YAML shape), whichever form they came in:
+# a list of maps (run.yaml), a tibble (the app's rules editor) or, when the config has no
+# `rules`, the preset file. `qpcr` is the config's qpcr block; `preset_path` lets the
+# targets pipeline pass a tracked file target instead of resolving the path itself.
+qpcr_rule_list <- function(qpcr, preset_path = NULL) {
+  # `[[` (not `$`): `qpcr$rules` would partially match `rules_preset` when `rules` is absent.
+  rules <- qpcr[["rules"]]
+  if (is.data.frame(rules)) {
+    # One named list per row: the same shape as a rules preset.
+    return(purrr::pmap(rules, list))
+  }
+  if (!is.null(rules)) {
+    return(rules)
+  }
+  yaml::read_yaml(preset_path %||% resolve_rules_preset_path(qpcr$rules_preset))
+}
+
+# Check one rule map; `i` is its position, used in the error message.
+check_one_rule <- function(rule, i) {
+  key <- paste0("qpcr$rules[[", i, "]]")
+  missing_keys <- setdiff(qpcr_rule_columns, names(rule))
+  if (length(missing_keys) > 0) {
+    abort_config(key, paste0("is missing: ", paste(missing_keys, collapse = ", "), "."))
+  }
+  if (!rule$match_type %in% qpcr_match_types) {
+    abort_config(paste0(key, "$match_type"), paste0(
+      "'", rule$match_type, "' is not allowed. Use one of: ",
+      paste(qpcr_match_types, collapse = ", "), "."
+    ))
+  }
+  if (!rule$role %in% qpcr_roles) {
+    abort_config(paste0(key, "$role"), paste0(
+      "'", rule$role, "' is not allowed. Use one of: ", paste(qpcr_roles, collapse = ", "), "."
+    ))
+  }
+  invisible(rule)
+}
+
+# Check a timepoint or field pattern by building its regex with the same helper
+# parse_name_fields() uses (build_token_regex() in R/qpcr_names.R): an empty pattern, an
+# unknown mode/type, an invalid regex or a regex without exactly one capture group all fail.
+check_name_pattern <- function(key, mode, pattern, type = "number", ignore_case = TRUE) {
+  tryCatch(
+    build_token_regex(mode %||% "simple", pattern, type = type, ignore_case = ignore_case),
+    qpcr_name_error = function(e) abort_config(key, conditionMessage(e))
+  )
+  invisible(pattern)
+}
+
+# Check one name field; `i` is its position, used in the error message.
+check_one_field <- function(field, i, ignore_case) {
+  key <- paste0("qpcr$fields[[", i, "]]")
+  field_name <- field$name %||% ""
+  if (!nzchar(field_name)) {
+    abort_config(paste0(key, "$name"), "is missing.")
+  }
+  if (field_name %in% qpcr_reserved_columns) {
+    abort_config(paste0(key, "$name"), paste0(
+      "'", field_name, "' is already a column of the wells table. Choose another name."
+    ))
+  }
+  check_name_pattern(paste0(key, "$pattern"), field$mode, field$pattern,
+                     type = field$type %||% "number", ignore_case = ignore_case)
+}
+
+# TRUE when every target plotted on the timecourse has copies available.
+# `wells` is the analysed wells tibble; `curve_status` comes from assess_standard_curve().
+copies_available_for_plot <- function(wells, curve_status) {
+  # The timecourse only draws wells with a timepoint (plot_timecourse()).
+  plotted_targets <- unique(wells$target[!is.na(wells$timepoint_label)])
+  targets_with_copies <- curve_status$target[curve_status$copies_available %in% TRUE]
+  length(plotted_targets) > 0 && all(plotted_targets %in% targets_with_copies)
+}
+
+# A blank ggplot that says why there is no timecourse (used for runs whose sample names
+# carry no timepoint, e.g. a surveillance plate).
+plot_no_timepoints <- function() {
+  ggplot2::ggplot() +
+    ggplot2::annotate("text", x = 0, y = 0, label = qpcr_no_timepoint_message, size = 5) +
+    ggplot2::theme_classic() +
+    ggplot2::theme(
+      axis.line = ggplot2::element_blank(), axis.text = ggplot2::element_blank(),
+      axis.ticks = ggplot2::element_blank(), axis.title = ggplot2::element_blank()
+    )
+}
+
+# ---- exported functions -------------------------------------------------------------
+
+#' Validate the qPCR block of a run config
+#'
+#' Checks, in order: the results and platemap files exist; every rule (from
+#' `qpcr$rules`, or from `qpcr$rules_preset` when the config has none) has `match_type`,
+#' `pattern`, `sample_type` and `role`, with an allowed `match_type` and `role`; the
+#' timepoint and each name field have a usable pattern (in regex mode, exactly one
+#' capture group); field names are unique and do not clash with columns the analysis
+#' already creates; and `figures$y_var` is `"cq"` or `"log10_quantity"`.
+#'
+#' @param config Named list, the run config (e.g. from [load_config()]).
+#' @return `config`, invisibly. Otherwise an error of class `qpcr_config_error` whose
+#'   message starts with the offending key, e.g. `` `qpcr$rules[[1]]$match_type` ``.
+#' @export
+validate_qpcr_config <- function(config) {
+  qpcr <- config$qpcr
+  if (is.null(qpcr)) {
+    abort_config("qpcr", "section is missing from the config.")
+  }
+
+  # The checks below use plain `for` loops on purpose: purrr::walk()/iwalk() wrap errors
+  # in `purrr_error_indexed`, which hides the `qpcr_config_error` class from tryCatch()
+  # and adds "In index: 2" noise (same reason as classify_samples() in R/qpcr_rules.R).
+
+  # ---- input files ----
+  for (key in c("results_file", "platemap_file")) {
+    path <- qpcr[[key]]
+    if (is.null(path) || length(path) != 1 || !file.exists(path)) {
+      abort_config(paste0("qpcr$", key), paste0("file not found: '", path %||% "", "'."))
+    }
+  }
+
+  # ---- rules ----
+  rule_list <- qpcr_rule_list(qpcr)
+  if (length(rule_list) == 0) {
+    abort_config("qpcr$rules", "is empty: add at least one rule.")
+  }
+  # `i` is passed so errors can name the rule number.
+  for (i in seq_along(rule_list)) check_one_rule(rule_list[[i]], i)
+
+  # ---- timepoint and name fields ----
+  ignore_case <- qpcr$ignore_case %||% TRUE
+  check_name_pattern("qpcr$timepoint$pattern", qpcr$timepoint$mode, qpcr$timepoint$pattern,
+                     ignore_case = ignore_case)
+  fields <- qpcr$fields %||% list()
+  for (i in seq_along(fields)) check_one_field(fields[[i]], i, ignore_case = ignore_case)
+  field_names <- purrr::map_chr(fields, "name")
+  if (anyDuplicated(field_names) > 0) {
+    abort_config("qpcr$fields", paste0("has duplicate names: ",
+                                       paste(unique(field_names[duplicated(field_names)]), collapse = ", "), "."))
+  }
+
+  # ---- figures ----
+  y_var <- qpcr$figures$y_var
+  if (is.null(y_var) || length(y_var) != 1 || !y_var %in% qpcr_y_vars) {
+    abort_config("qpcr$figures$y_var", paste0(
+      "'", y_var %||% "", "' is not allowed. Use one of: ", paste(qpcr_y_vars, collapse = ", "), "."
+    ))
+  }
+
+  invisible(config)
+}
+
+#' Get the rules tibble for a run
+#'
+#' Uses `qpcr$rules` when the config has them (a list of rule maps or a rules tibble),
+#' otherwise reads the preset at `qpcr$rules_preset`. A run's own rules list is used as a
+#' whole; it is never merged with the preset.
+#'
+#' @param qpcr The `qpcr` block of a run config.
+#' @param preset_path Path of the rules preset. Defaults to `qpcr$rules_preset`, looked up
+#'   in the working directory and then in the installed package.
+#' @return Rules tibble (see [rules_from_config()]).
+#' @export
+resolve_qpcr_rules <- function(qpcr, preset_path = NULL) {
+  rules_from_config(qpcr_rule_list(qpcr, preset_path))
+}
+
+#' Analyse one QuantStudio run
+#'
+#' Reads the results export, joins the platemap names, classifies the wells with the
+#' run's rules, parses timepoints and name fields, then runs the QC checks, the
+#' standard-curve check and the replicate summary. Unclassified wells do NOT stop the
+#' analysis (they are listed in `qc`); [make_qpcr_plots()] refuses to plot them.
+#'
+#' @param results_path Path to the QuantStudio results export (`.xls`/`.xlsx`).
+#' @param platemap_path Path to the 8 x 12 platemap CSV.
+#' @param qpcr The `qpcr` block of a run config (uses `rules`/`rules_preset`,
+#'   `ignore_case`, `timepoint`, `fields`, `detection$require_amp`, `standards$min_detected`).
+#' @return Named list: `wells`, `qc`, `curve_status`, `summary`.
+#' @export
+analyse_qpcr_run <- function(results_path, platemap_path, qpcr) {
+  # Name fields are optional: the default config has none.
+  fields <- qpcr$fields %||% list()
+
+  # The same chain the targets pipeline runs as separate targets
+  # (modules/quantstudio/_targets.R): read -> join -> classify -> parse.
+  wells <- results_path |>
+    read_quantstudio_results(require_amp = qpcr$detection$require_amp) |>
+    join_platemap(read_platemap(platemap_path)) |>
+    classify_samples(resolve_qpcr_rules(qpcr), ignore_case = qpcr$ignore_case) |>
+    parse_name_fields(qpcr$timepoint, fields, ignore_case = qpcr$ignore_case)
+
+  list(
+    wells = wells,
+    qc = check_run_qc(wells),
+    curve_status = assess_standard_curve(wells, min_detected = qpcr$standards$min_detected),
+    summary = summarise_replicates(wells, field_names = purrr::map_chr(fields, "name"))
+  )
+}
+
+#' Make the three qPCR figures for an analysed run
+#'
+#' Stops first if any named well matches no rule (see [assert_all_classified()]). The
+#' timecourse uses log10 copies only when `qpcr$figures$y_var` is `"log10_quantity"` AND
+#' every target on the timecourse has copies available in `analysis$curve_status`;
+#' otherwise it plots Cq and says why with a message. A run whose sample names carry no
+#' timepoint (e.g. a surveillance plate) gets a placeholder timecourse explaining that.
+#'
+#' @param analysis List from [analyse_qpcr_run()].
+#' @param qpcr The `qpcr` block of a run config (uses `figures`: `y_var`, `colour`,
+#'   `linetype`, `facet`, `reverse_cq_axis`).
+#' @return Named list of ggplot objects: `timecourse`, `overview`, `standard_curve`.
+#' @export
+make_qpcr_plots <- function(analysis, qpcr) {
+  # Plotting a well with no role would hide or mislabel it, so this is a hard stop.
+  assert_all_classified(analysis$wells)
+
+  figures <- qpcr$figures
+  wells <- analysis$wells
+  has_timepoints <- !all(is.na(wells$timepoint_label))
+
+  # Fall back to Cq when copies were asked for but are not trustworthy for every target.
+  y_var <- figures$y_var
+  if (identical(y_var, "log10_quantity") && has_timepoints &&
+      !copies_available_for_plot(wells, analysis$curve_status)) {
+    message("Copies are not available for every plotted target (see the standard-curve ",
+            "check), so the timecourse shows Cq instead of log10 copies.")
+    y_var <- "cq"
+  }
+
+  timecourse <- if (has_timepoints) {
+    plot_timecourse(wells, analysis$summary, y_var = y_var,
+                    colour = figures$colour, facet = figures$facet, linetype = figures$linetype,
+                    reverse_cq_axis = figures$reverse_cq_axis)
+  } else {
+    plot_no_timepoints()
+  }
+
+  list(
+    timecourse = timecourse,
+    overview = plot_sample_overview(wells, reverse_cq_axis = figures$reverse_cq_axis),
+    standard_curve = plot_standard_curve(wells, analysis$curve_status)
+  )
+}
