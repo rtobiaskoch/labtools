@@ -1,0 +1,38 @@
+# R artifacts
+.Rhistory
+.RData
+.Rproj.user/
+*.Rproj
+
+# renv library (lock file IS committed)
+renv/library/
+renv/staging/
+renv/python/
+renv/sandbox/
+
+# targets store
+_targets/
+
+# Project directories excluded from git
+sandbox/
+output/
+
+# Large raw data (track with data/raw/README.md instead)
+data/raw/*
+!data/raw/README.md
+
+# Processed and interim data (reproducible from pipeline)
+data/processed/
+data/interim/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Claude session log
+CLAUDE_CHANGES.md
+
+# Environment / credentials
+.env
+.env.*
+.Renviron

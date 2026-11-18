@@ -1,0 +1,6 @@
+# quantstudio/config/default.yaml -- Module-specific parameters
+# Inherits shared parameters from the top-level config/default.yaml
+
+analysis_name: "quantstudio"
+input_path: "data/raw/"
+output_dir: "output/quantstudio/"

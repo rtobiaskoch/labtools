@@ -1,0 +1,24 @@
+# default.yaml -- Default analysis parameters
+# Override per-experiment in config/params_<runid>.yaml
+
+analysis_name: "my_analysis"
+input_path: "data/raw/"
+output_dir: "output/"
+
+# Data loading
+data:
+  file_pattern: "*.csv"
+  na_strings: ["NA", "", "."]
+
+# Model parameters
+model:
+  family: "gaussian"
+  formula: "y ~ x"
+  alpha: 0.05
+
+# Output
+figures:
+  width: 8
+  height: 6
+  dpi: 300
+  format: "png"
