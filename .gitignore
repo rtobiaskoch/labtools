@@ -36,3 +36,6 @@ CLAUDE_CHANGES.md
 .env
 .env.*
 .Renviron
+
+# Subagent-driven-development scratch workspace
+.superpowers/
