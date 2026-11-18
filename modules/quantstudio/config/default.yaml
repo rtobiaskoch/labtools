@@ -1,6 +1,28 @@
-# quantstudio/config/default.yaml -- Module-specific parameters
-# Inherits shared parameters from the top-level config/default.yaml
+# quantstudio/config/default.yaml -- Module defaults for QuantStudio qPCR runs.
+# A run config (run.yaml / params_<runid>.yaml) is merged over this file by load_config()
+# (utils::modifyList). Keep ONLY scalars and named maps here: modifyList cannot merge
+# lists of items, so `rules:` and `fields:` are deliberately absent. A run that has no
+# `rules:` uses the preset in `rules_preset`; a run that lists `rules:` uses exactly that
+# list (it is never merged with the preset).
 
 analysis_name: "quantstudio"
 input_path: "data/raw/"
 output_dir: "output/quantstudio/"
+
+qpcr:
+  # Upper/lower case is ignored in rule and name-field patterns.
+  ignore_case: true
+  # Timepoint token in sample names: "_d2" -> day 2. Reference labels are tokens plotted
+  # before the first day, in this order: "_S" (stock) -> "S".
+  timepoint: {mode: simple, pattern: "_d", reference_labels: {"_S": "S"}}
+  # Wells QuantStudio marked NO_AMP count as not detected even when they have a Cq.
+  detection: {require_amp: true}
+  # Detected standard wells needed per target before copy numbers are shown.
+  standards: {min_detected: 3}
+  # y_var: cq | log10_quantity (log10 copies only when every plotted target has a valid
+  # standard curve). colour / linetype: a column name (e.g. passage) or ~ for none.
+  figures: {y_var: cq, reverse_cq_axis: true, colour: ~, linetype: ~, facet: target,
+            width: 8, height: 6, dpi: 300}
+  # Used when the run config has no `rules:` (path relative to the project root, or to
+  # the installed package's inst/ folder).
+  rules_preset: "inst/presets/qpcr_rules_default.yaml"

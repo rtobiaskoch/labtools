@@ -1,0 +1,11 @@
+# params_iso-r1.yaml -- WNV isolate run R1 (standard-curve run; stocks and days).
+# Run it by copying this file to run.yaml, then targets::tar_make().
+# Merged over default.yaml; no `rules:` key, so the rules come from `rules_preset`.
+
+analysis_name: "wnv-s_iso_R1"
+input_path: "data/raw/wnv-s_iso_R1/"        # required by validate_config()
+output_dir: "output/quantstudio/wnv-s_iso_R1/"
+qpcr:
+  results_file: "data/raw/wnv-s_iso_R1/wnv-s_iso_R1_Standard Curve Result_20261118_183714.xls"
+  platemap_file: "data/raw/wnv-s_iso_R1/iso_R1.csv"
+  timepoint: {mode: simple, pattern: "_d", reference_labels: {"_S": "S"}}

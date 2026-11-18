@@ -1,0 +1,32 @@
+# params_iso-r2.yaml -- WNV isolate run R2 (standard-curve run; passages and days).
+# Run it by copying this file to run.yaml, then targets::tar_make().
+# Merged over default.yaml; `rules:` is the FULL list (it replaces the preset, no merge).
+
+analysis_name: "wnv-iso_R2"
+input_path: "data/raw/wnv-iso_R2/"          # required by validate_config()
+output_dir: "output/quantstudio/wnv-iso_R2/"
+qpcr:
+  results_file: "data/raw/wnv-iso_R2/wnv-iso_R2_Standard Curve Result_20261118_183654.xls"
+  platemap_file: "data/raw/wnv-iso_R2/iso_r2_platemap.csv"
+  ignore_case: true
+  rules:                                     # first match wins
+    # --- the default preset (inst/presets/qpcr_rules_default.yaml) ---
+    - {match_type: starts_with, pattern: "CSU", sample_type: "sample", role: "sample"}
+    - {match_type: starts_with, pattern: "BOU", sample_type: "sample", role: "sample"}
+    - {match_type: starts_with, pattern: "CDC", sample_type: "sample", role: "sample"}
+    - {match_type: contains, pattern: "std", sample_type: "standard", role: "standard"}
+    # NOTE: the trailing space in "NC " is intentional (avoids matching e.g. "NCR-1").
+    - {match_type: starts_with, pattern: "NC ", sample_type: "neg ctrl", role: "neg_control"}
+    - {match_type: contains, pattern: "NEC", sample_type: "neg ctrl", role: "neg_control"}
+    - {match_type: contains, pattern: "neg", sample_type: "neg ctrl", role: "neg_control"}
+    - {match_type: starts_with, pattern: "PC", sample_type: "pos ctrl", role: "pos_control"}
+    - {match_type: contains, pattern: "PEC", sample_type: "pos ctrl", role: "pos_control"}
+    - {match_type: contains, pattern: "pos", sample_type: "pos ctrl", role: "pos_control"}
+    # --- R2 only: wells named like "_p1_d6" have no base name ---
+    - {match_type: starts_with, pattern: "_", sample_type: "unlabelled", role: "sample"}
+  timepoint: {mode: simple, pattern: "_d", reference_labels: {"_S": "S"}}
+  fields:
+    - {name: passage, mode: simple, pattern: "_p", type: number}
+  detection: {require_amp: true}
+  standards: {min_detected: 3}
+  figures: {y_var: cq, reverse_cq_axis: true, colour: passage, facet: target, width: 8, height: 6, dpi: 300}
