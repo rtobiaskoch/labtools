@@ -145,11 +145,11 @@ parse_timepoint <- function(sample_names, timepoint, ignore_case = TRUE) {
     timepoint$mode %||% "simple", timepoint$pattern, type = "number", ignore_case = ignore_case
   )
   day_from_name <- as.numeric(extract_token_value(sample_names, day_regex))
-  # A reference label wins: the name has no day, and its day token (if any) stays put.
+  # A reference label wins: the name has no day (label set, day NA).
   timepoint_day <- dplyr::if_else(has_reference, NA_real_, day_from_name)
-  remaining <- dplyr::if_else(has_reference,
-                              remaining_after_reference,
-                              stringr::str_remove_all(sample_names, day_regex))
+  # Every matched token is removed from the base name, so the day token also goes when
+  # a reference label won (it just does not count as a day).
+  remaining <- stringr::str_remove_all(remaining_after_reference, day_regex)
 
   # ---- labels and x positions ------------------------------------------------------
   # Label prefix: simple mode "_d" -> "d" (leading underscore dropped); regex mode "d".
@@ -198,8 +198,7 @@ parse_one_field <- function(sample_names, field, ignore_case = TRUE) {
 #' blank wells and `""` when nothing is left), `timepoint_label`, `timepoint_day`,
 #' `timepoint_x` and one column per field. Names without a timepoint get `NA` for the
 #' timepoint columns. A name that matches both a reference label and a day token counts
-#' as the reference label (day `NA`); only the reference token is removed from its
-#' `base_name`.
+#' as the reference label (day `NA`); both tokens are removed from its `base_name`.
 #'
 #' @param wells Tibble with a `sample_name` column (e.g. from [classify_samples()]).
 #' @param timepoint List with `mode` (`"simple"` or `"regex"`), `pattern` and optionally

@@ -56,7 +56,7 @@ test_that("a reference label wins over a day token in the same name", {
   out <- parse_name_fields(nm("A_S_d2"), tp)
   expect_equal(out$timepoint_label, "S")
   expect_true(is.na(out$timepoint_day))
-  expect_equal(out$base_name, "A_d2")
+  expect_equal(out$base_name, "A")
 })
 
 test_that("text fields capture up to the next underscore and stay character", {
