@@ -1,0 +1,14 @@
+# Default qPCR name-matching rules. Order matters: the FIRST matching rule wins.
+# match_type: starts_with | contains | ends_with | regex   (case-insensitive by default)
+# role:       sample | standard | neg_control | pos_control
+- {match_type: starts_with, pattern: "CSU", sample_type: "sample", role: "sample"}
+- {match_type: starts_with, pattern: "BOU", sample_type: "sample", role: "sample"}
+- {match_type: starts_with, pattern: "CDC", sample_type: "sample", role: "sample"}
+- {match_type: contains, pattern: "std", sample_type: "standard", role: "standard"}
+# NOTE: the trailing space in "NC " is intentional (avoids matching e.g. "NCR-1").
+- {match_type: starts_with, pattern: "NC ", sample_type: "neg ctrl", role: "neg_control"}
+- {match_type: contains, pattern: "NEC", sample_type: "neg ctrl", role: "neg_control"}
+- {match_type: contains, pattern: "neg", sample_type: "neg ctrl", role: "neg_control"}
+- {match_type: starts_with, pattern: "PC", sample_type: "pos ctrl", role: "pos_control"}
+- {match_type: contains, pattern: "PEC", sample_type: "pos ctrl", role: "pos_control"}
+- {match_type: contains, pattern: "pos", sample_type: "pos ctrl", role: "pos_control"}
