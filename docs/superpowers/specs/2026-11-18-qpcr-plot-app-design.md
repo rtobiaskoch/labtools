@@ -216,3 +216,8 @@ Save this as `docs/superpowers/specs/2026-11-18-qpcr-plot-app-design.md`, then w
 - **Interactive output:** `timecourse.html` and `overview.html` (plotly, self-contained) are written by the
   pipeline and included in the app bundle; hovering shows the sample name (CSU id), well, timepoint, plate and
   Cq/copies. The app's on-screen plots use the same plotly builders.
+- **Non-detects on the time-course are plotted at Cq 40** (`figures.nd_cq`, default 40) so sample lines don't
+  break; the ND band is removed from the time-course only (the overview keeps it). This is **display only**:
+  `wells$cq` stays NA for non-detects, and `mean_cq`/CSVs/summaries are unchanged (no substituted value enters any
+  statistic — McCall et al. 2014). The plotted line value is the mean of detected wells, or `nd_cq` when none
+  detected; a caption states "Not detected: plotted at Cq 40". In the log10-copies view, ND sits at the axis floor.
