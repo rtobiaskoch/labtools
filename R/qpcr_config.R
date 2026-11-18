@@ -220,6 +220,38 @@ validate_qpcr_config <- function(config) {
   invisible(config)
 }
 
+#' Default qPCR settings, ready for the app (or a script) to modify
+#'
+#' Reads the `qpcr` block of the module defaults file and fills in the two keys the file
+#' deliberately leaves out (`modifyList()` cannot merge lists of items): `rules`, the
+#' rules preset as a list of maps, and `fields`, an empty list. The result has the shape
+#' [analyse_qpcr_run()] and [validate_qpcr_config()] expect, so the app always starts from
+#' it and changes single keys instead of building settings from scratch.
+#'
+#' @param defaults_path Path of the defaults YAML, relative to the working directory
+#'   (the project root). The rules preset path inside it is resolved with the same
+#'   rules as the pipeline: working directory first, then the installed package.
+#' @return Named list: the `qpcr` block with `rules` (list of rule maps) and `fields`
+#'   (`list()`) added.
+#' @export
+qpcr_default_settings <- function(defaults_path = "modules/quantstudio/config/default.yaml") {
+  if (!file.exists(defaults_path)) {
+    rlang::abort(paste0(
+      "Defaults file not found: '", defaults_path, "'. Start the app from the project folder ",
+      "(the one that contains modules/quantstudio/config/default.yaml)."
+    ), class = "qpcr_config_error")
+  }
+  qpcr <- yaml::read_yaml(defaults_path)$qpcr
+  if (is.null(qpcr)) {
+    abort_config("qpcr", paste0("section is missing from '", defaults_path, "'."))
+  }
+
+  # Rules as a list of maps, read from the preset the defaults point at.
+  qpcr$rules <- yaml::read_yaml(resolve_rules_preset_path(qpcr$rules_preset))
+  qpcr$fields <- list()
+  qpcr
+}
+
 #' Get the rules tibble for a run
 #'
 #' Uses `qpcr$rules` when the config has them (a list of rule maps or a rules tibble),

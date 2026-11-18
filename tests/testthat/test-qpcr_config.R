@@ -131,3 +131,20 @@ test_that("unclassified wells block plotting but not analysis", {
   expect_true(any(a$qc$check == "unclassified"))
   expect_error(make_qpcr_plots(a, qp), class = "qpcr_unclassified_error")
 })
+
+test_that("qpcr_default_settings gives the qpcr block with the preset rules filled in", {
+  settings <- qpcr_default_settings(test_path("../../modules/quantstudio/config/default.yaml"))
+  expect_equal(settings$timepoint$pattern, "_d")
+  expect_true(settings$ignore_case)
+  # Rules: a list of maps equal to the preset file, never a tibble.
+  preset <- yaml::read_yaml(system.file("presets/qpcr_rules_default.yaml", package = "labtools"))
+  expect_equal(settings$rules, preset)
+  expect_equal(settings$fields, list())
+  # The result is usable as it stands: rules_from_config() accepts it.
+  expect_gt(nrow(rules_from_config(settings$rules)), 0)
+})
+
+test_that("qpcr_default_settings explains a missing defaults file", {
+  expect_error(qpcr_default_settings(file.path(withr::local_tempdir(), "nope.yaml")),
+               "not found")
+})
