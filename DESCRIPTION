@@ -10,8 +10,26 @@ Depends:
 Imports:
     targets,
     yaml,
-    tidyverse
+    tidyverse,
+    readxl,
+    dplyr,
+    tidyr,
+    stringr,
+    purrr,
+    readr,
+    tibble,
+    ggplot2,
+    rlang,
+    digest,
+    zip,
+    viridisLite,
+    RColorBrewer,
+    shiny,
+    bslib,
+    DT,
+    plotly
 Suggests:
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
 Encoding: UTF-8
+RoxygenNote: 7.3.3
