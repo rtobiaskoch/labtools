@@ -203,3 +203,16 @@ threshold; the standards database tracked across weeks; a plate heatmap; editing
 
 Save this as `docs/superpowers/specs/2026-11-18-qpcr-plot-app-design.md`, then write a task-by-task implementation plan
 (test-first, starting with the readers and QC, because everything else depends on them).
+
+## Change log
+
+### 2026-11-18 — user feedback during implementation
+- `_p<n>` in isolate names is the **plate**, not a passage, and must not split samples. Name fields gain
+  `group: true|false` (default `true`). A `group: false` field is parsed and removed from `base_name`, kept as a
+  wells column (shown on hover), but never used for replicate grouping, line grouping or plot aesthetics.
+  R2 config: `{name: plate, mode: simple, pattern: "_p", type: number, group: false}`.
+- The samples-over-time plot is **coloured by sample** (`base_name`) by default (`figures.colour: base_name`).
+- The stock `S` point is **linked to its sample**: it sits on the same coloured line as that sample's days.
+- **Interactive output:** `timecourse.html` and `overview.html` (plotly, self-contained) are written by the
+  pipeline and included in the app bundle; hovering shows the sample name (CSU id), well, timepoint, plate and
+  Cq/copies. The app's on-screen plots use the same plotly builders.
