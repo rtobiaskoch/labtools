@@ -644,19 +644,87 @@ test_that("names module returns config-shaped settings", {
 
 ---
 
+### Task 11a: Plate token, colour by sample, linked S, interactive plotly output
+
+Added after user feedback (see spec "Change log 2026-11-18"). `_p<n>` is the plate, not a passage.
+
+**Files:**
+- Modify: `R/qpcr_config.R` (validate `group`; field names used for grouping), `R/qpcr_summarise.R` (doc only if needed), `R/qpcr_plot.R`, `R/qpcr_export.R`, `R/qpcr_mod_names.R` (fields table gains `group`), `modules/quantstudio/config/{default,params_iso-r2,run}.yaml`, `DESCRIPTION` (Imports `htmlwidgets`)
+- Create: `R/qpcr_plot_interactive.R`
+- Test: `tests/testthat/test-qpcr_config.R`, `test-qpcr_plot.R`, `test-qpcr_plot_interactive.R`, `test-qpcr_export.R`, `helper-qpcr.R`
+
+**Interfaces:**
+- Field spec gains `group` (logical, default `TRUE`). `grouping_field_names(fields)` (exported, in `R/qpcr_config.R`) → character vector of field names whose `group` is not `FALSE`. `analyse_qpcr_run()` passes `grouping_field_names(qpcr$fields)` to `summarise_replicates()`. `validate_qpcr_config()` rejects a non-logical `group`, and rejects `figures$colour`/`figures$linetype`/`figures$facet` naming a `group: false` field.
+- `test_qpcr_settings("r2")` and `params_iso-r2.yaml`/`run.yaml` use `list(name = "plate", mode = "simple", pattern = "_p", type = "number", group = FALSE)`; figures `colour: base_name`. `default.yaml` figures `colour: base_name`.
+- `plot_timecourse()`: line/mean groups are `base_name` × target × grouping fields only, so a sample's `S` point and its day points form **one** line in one colour. The `colour = "base_name"` mapping is supported (it already is a column).
+- `plot_timecourse_interactive(wells, summary, ...)` and `plot_overview_interactive(wells, ...)` → `plotly` htmlwidgets (via `plotly::ggplotly(tooltip = "text")`), same arguments as their ggplot counterparts. Each point's hover text = `"<sample_name>\nWell <well_position>\n<timepoint_label>\nCq <cq or ND>"` plus `"Plate <n>"` for each non-grouping field and `"log10 copies <v>"` when quantities exist. No ggplot "unknown aesthetics" warnings.
+- `save_qpcr_outputs(plots, tables, out_dir, figures, analysis = NULL, qpcr = NULL)`: when `analysis` and `qpcr` are given (pipeline and bundle always pass them), it additionally writes `timecourse.html` and `overview.html` with `htmlwidgets::saveWidget(selfcontained = TRUE)` (pandoc is available) and returns their paths. These are therefore also in `export_run_bundle()` zips and in the pipeline's `output_dir`. For a run with no timepoints, `timecourse.html` is skipped (no placeholder widget).
+- Names module (Task 11): the fields table gets a `group` column (TRUE/FALSE, default TRUE) and returns it in `fields`.
+
+- [ ] **Step 1: Write failing tests:**
+
+```r
+test_that("non-grouping fields are stripped but do not split samples", {
+  w <- prepared_wells("r2")
+  expect_equal(unique(w$base_name[w$sample_name %in% c("CSU8660_p2_d0", "CSU8660_p1_d4")]), "CSU8660")
+  s <- summarise_replicates(w, grouping_field_names(test_qpcr_settings("r2")$fields))
+  expect_false("plate" %in% names(s))
+  expect_equal(nrow(dplyr::filter(s, base_name == "CSU8660", timepoint_label == "d0")), 1)
+})
+
+test_that("S is on the same line as the sample's days", {
+  w <- prepared_wells("r2"); s <- summarise_replicates(w)
+  p <- plot_timecourse(w, s, "cq", colour = "base_name")
+  line <- ggplot2::layer_data(p, which(vapply(p$layers, function(l) inherits(l$geom, "GeomLine"), logical(1))))
+  # one group spans S (x < 0) and day points (x >= 0) for CSU4964
+  groups_with_s_and_days <- line |> dplyr::group_by(group) |> dplyr::summarise(s = any(x < 0), d = any(x >= 0))
+  expect_true(any(groups_with_s_and_days$s & groups_with_s_and_days$d))
+})
+
+test_that("interactive plots carry the CSU id in hover text", {
+  w <- prepared_wells("r2")
+  pl <- plot_timecourse_interactive(w, summarise_replicates(w), "cq", colour = "base_name")
+  expect_s3_class(pl, "plotly")
+  txt <- unlist(lapply(plotly::plotly_build(pl)$x$data, `[[`, "text"))
+  expect_true(any(grepl("CSU4964_p1_d2", txt))); expect_true(any(grepl("Plate 1", txt)))
+  expect_s3_class(plot_overview_interactive(prepared_wells("surv")), "plotly")
+})
+
+test_that("validate rejects colouring by a non-grouping field", {
+  qp <- test_qpcr_settings("r2"); qp$figures$colour <- "plate"
+  expect_error(validate_qpcr_config(list(qpcr = qp)), "plate", class = "qpcr_config_error")
+})
+
+test_that("outputs include self-contained interactive html", {   # in test-qpcr_export.R
+  qp <- test_qpcr_settings("r2"); a <- analyse_qpcr_run(qp$results_file, qp$platemap_file, qp)
+  paths <- save_qpcr_outputs(make_qpcr_plots(a, qp), list(wells = a$wells), withr::local_tempdir(), qp$figures,
+                             analysis = a, qpcr = qp)
+  html <- paths[grepl("\\.html$", paths)]
+  expect_setequal(basename(html), c("timecourse.html", "overview.html")); expect_true(all(file.exists(html)))
+  expect_false(any(dir.exists(sub("\\.html$", "_files", html))))   # self-contained: no side folder
+})
+```
+
+- [ ] **Step 2: Run.** Expected: FAIL.
+- [ ] **Step 3: Implement.** Update the configs, then `tar_make()` once to confirm `output/quantstudio/wnv-iso_R2/` has `timecourse.html` and `overview.html` and the R2 timecourse PNG shows one coloured line per isolate, with S joined.
+- [ ] **Step 4: Run** the covering files, then `testthat::test_local()`. Expected: PASS.
+- [ ] **Step 5: Commit.**
+
+---
+
 ### Task 12: Shiny app: figures and download tabs, config round trip
 
 **Files:** `R/qpcr_mod_figures.R`, `R/qpcr_mod_download.R`, tests
 
 **Interfaces:**
-- `mod_figures_server(id, analysis, qpcr_settings)` → reactive `list(plots, figures)`. UI: `y_var` radio (the copies option is disabled with the curve reason when unavailable); colour/facet/linetype selects populated from `"target"` + user field names; target and sample checkboxes (filter `wells`/`summary` before plotting); three `plotly::plotlyOutput` (via `ggplotly(tooltip = c("sample_name", "well_position", "y"))`).
+- `mod_figures_server(id, analysis, qpcr_settings)` → reactive `list(plots, figures)`. UI: `y_var` radio (the copies option is disabled with the curve reason when unavailable); colour/facet/linetype selects populated from `"target"` + user field names; target and sample checkboxes (filter `wells`/`summary` before plotting); `plotly::plotlyOutput` for the timecourse and overview built with `plot_timecourse_interactive()` / `plot_overview_interactive()` (Task 11a), and the standard curve as a static plot. Colour defaults to `base_name`; colour/facet/linetype choices exclude `group: false` fields.
 - `mod_download_server(id, analysis, plots, qpcr_settings, input_paths, input_names, metadata)`: a `downloadHandler` named `bundle` that calls `export_run_bundle()`. In the `run.yaml` it writes, `results_file`/`platemap_file` are set to `input_names` (original file names), with a YAML comment: "edit these paths to where the files live before running tar_make()".
 - Loading a `run.yaml` on the Upload tab prefills rules, names and figure settings through each module's `initial*` argument.
 
 - [ ] **Step 1: Write failing tests:** the figures module with R2 analysis: `session$returned()$plots` has 3 ggplots, and setting `y_var = "log10_quantity"` falls back to `cq` with a notification. The download module: `output$bundle` produces a zip whose `run.yaml`, when read and passed to `rules_from_config`, equals the module's rules.
 - [ ] **Step 2: Run.** Expected: FAIL.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Round-trip verification.** In the app, upload R2, set the rules and passage, and download the bundle. Unzip it, fix the two paths, copy it to `modules/quantstudio/config/run.yaml`, run `tar_make()`, then compare: `Rscript -e 'all.equal(readr::read_csv("<bundle>/replicate_summary.csv"), readr::read_csv("output/quantstudio/wnv-iso_R2/replicate_summary.csv"))'`. Expected: `TRUE`.
+- [ ] **Step 4: Round-trip verification.** In the app, upload R2, set the rules and the plate field (`group: false`), and download the bundle. Unzip it, fix the two paths, copy it to `modules/quantstudio/config/run.yaml`, run `tar_make()`, then compare: `Rscript -e 'all.equal(readr::read_csv("<bundle>/replicate_summary.csv"), readr::read_csv("output/quantstudio/wnv-iso_R2/replicate_summary.csv"))'`. Expected: `TRUE`.
 - [ ] **Step 5: Commit.**
 
 ---
