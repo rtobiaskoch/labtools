@@ -4,7 +4,7 @@
 \alias{log_run_metadata}
 \title{Log run metadata to output/logs/}
 \usage{
-log_run_metadata(config, output_path, log_dir = "output/logs")
+log_run_metadata(config, output_path, log_dir = "output/logs", extra = NULL)
 }
 \arguments{
 \item{config}{Named list of configuration parameters.}
@@ -13,6 +13,9 @@ log_run_metadata(config, output_path, log_dir = "output/logs")
 
 \item{log_dir}{Character. Directory for log files.
 Default: "output/logs"}
+
+\item{extra}{Optional named list of additional metadata (e.g. input md5s).
+Stored under `extra` in the log; omitted from the log when `NULL`.}
 }
 \value{
 The path to the written log file (invisibly).
