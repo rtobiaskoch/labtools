@@ -712,19 +712,73 @@ test_that("outputs include self-contained interactive html", {   # in test-qpcr_
 
 ---
 
+### Task 11b: One targets branch per params config
+
+Added after user feedback (spec "Change log"): copying a params file over `run.yaml` is too convoluted.
+
+**Files:**
+- Modify: `modules/quantstudio/_targets.R`, `R/qpcr_config.R` (or new `R/qpcr_runs.R`), `README.md` ("Running the pipeline…" section), `modules/quantstudio/config/default.yaml` comments
+- Test: `tests/testthat/test-qpcr_runs.R`
+- Do **not** modify, stage or delete `modules/quantstudio/config/run.yaml` or the top-level `_targets.R` (user's uncommitted edits). `run.yaml` simply stops being read: the discovery pattern is `^params_.*\.yaml$`.
+
+**Interfaces:**
+- `discover_qpcr_runs(config_dir = "modules/quantstudio/config")` (exported, `R/qpcr_runs.R`) → tibble `run_id, config_path`, one row per `params_*.yaml`, sorted by file name. `run_id` = file name without `params_` and `.yaml`, lower-cased, non-alphanumerics → `_` (`params_iso-r1.yaml` → `iso_r1`). Errors (class `qpcr_config_error`) if two files give the same `run_id`, or if none are found.
+- `check_unique_output_dirs(configs)` (exported) → `configs` invisibly; errors naming both run ids when two validated configs share `output_dir` (after normalising trailing `/`).
+- `quantstudio_targets(config_dir = "modules/quantstudio/config")` in `modules/quantstudio/_targets.R` → a flat list: one shared `quantstudio_defaults_file` target plus, for each discovered run, `qpcr_run_targets(run_id, config_path)`, built with `targets::tar_target_raw()` and `bquote()`. Every per-run target is named `quantstudio_<step>_<run_id>` (same steps as now, e.g. `quantstudio_config_iso_r1`, `quantstudio_results_iso_r1`, `quantstudio_outputs_iso_r1`) and depends only on its own run's targets and the shared defaults. A `quantstudio_output_dirs_check` target depends on every run's config and calls `check_unique_output_dirs()`.
+- Running: `tar_make()` builds all plates; `tar_make(names = tidyselect::ends_with("_iso_r1"))` builds one.
+
+- [ ] **Step 1: Write failing tests:**
+
+```r
+test_that("params files become run ids", {
+  d <- withr::local_tempdir()
+  file.create(file.path(d, c("params_iso-r1.yaml", "params_Surv W26.yaml", "run.yaml", "default.yaml")))
+  runs <- discover_qpcr_runs(d)
+  expect_equal(runs$run_id, c("iso_r1", "surv_w26"))
+  expect_equal(basename(runs$config_path), c("params_iso-r1.yaml", "params_Surv W26.yaml"))
+})
+
+test_that("colliding run ids and empty folders are errors", {
+  d <- withr::local_tempdir(); file.create(file.path(d, c("params_a-1.yaml", "params_a_1.yaml")))
+  expect_error(discover_qpcr_runs(d), "a_1", class = "qpcr_config_error")
+  expect_error(discover_qpcr_runs(withr::local_tempdir()), class = "qpcr_config_error")
+})
+
+test_that("two runs writing to one output_dir is an error", {
+  cfgs <- list(iso_r1 = list(output_dir = "out/x/"), iso_r2 = list(output_dir = "out/x"))
+  expect_error(check_unique_output_dirs(cfgs), "iso_r1.*iso_r2", class = "qpcr_config_error")
+})
+
+test_that("each run gets its own suffixed targets", {
+  source(test_path("../../modules/quantstudio/_targets.R"), local = TRUE)
+  tl <- quantstudio_targets(test_path("../../modules/quantstudio/config"))
+  nm <- vapply(tl, function(t) t$settings$name, character(1))
+  expect_true(all(c("quantstudio_summary_iso_r1", "quantstudio_summary_iso_r2", "quantstudio_summary_surv_w26") %in% nm))
+  r1 <- tl[[which(nm == "quantstudio_summary_iso_r1")]]
+  expect_false(any(grepl("_iso_r2$|_surv_w26$", r1$deps)))   # no cross-run dependencies
+})
+```
+
+- [ ] **Step 2: Run.** Expected: FAIL.
+- [ ] **Step 3: Implement.** Rewrite the README section "Running the pipeline for a specific module or config" for the new model: list runs with `discover_qpcr_runs()`; run all with `tar_make()`; run one plate with `tar_make(names = tidyselect::ends_with("_iso_r1"))`; add a plate by adding a `params_<runid>.yaml`; `tar_prune()` after deleting one; `run.yaml` is no longer used (it can be deleted). Keep "Run one config without the pipeline".
+- [ ] **Step 4: Verify.** `Rscript -e 'targets::tar_validate(); print(targets::tar_manifest(fields = "name"), n = 200)'` lists three suffixed copies of every step. Then `Rscript -e 'targets::tar_make(names = tidyselect::ends_with("_iso_r1"))'` finishes and writes `output/quantstudio/wnv-s_iso_R1/` (PNG, PDF, HTML, CSV and log). After touching only `params_iso-r2.yaml`, `targets::tar_outdated()` lists no `_iso_r1` or `_surv_w26` targets.
+- [ ] **Step 5: Run** `testthat::test_local()`. Expected: PASS. **Commit** with explicit paths.
+
+---
+
 ### Task 12: Shiny app: figures and download tabs, config round trip
 
 **Files:** `R/qpcr_mod_figures.R`, `R/qpcr_mod_download.R`, tests
 
 **Interfaces:**
 - `mod_figures_server(id, analysis, qpcr_settings)` → reactive `list(plots, figures)`. UI: `y_var` radio (the copies option is disabled with the curve reason when unavailable); colour/facet/linetype selects populated from `"target"` + user field names; target and sample checkboxes (filter `wells`/`summary` before plotting); `plotly::plotlyOutput` for the timecourse and overview built with `plot_timecourse_interactive()` / `plot_overview_interactive()` (Task 11a), and the standard curve as a static plot. Colour defaults to `base_name`; colour/facet/linetype choices exclude `group: false` fields.
-- `mod_download_server(id, analysis, plots, qpcr_settings, input_paths, input_names, metadata)`: a `downloadHandler` named `bundle` that calls `export_run_bundle()`. In the `run.yaml` it writes, `results_file`/`platemap_file` are set to `input_names` (original file names), with a YAML comment: "edit these paths to where the files live before running tar_make()".
+- `mod_download_server(id, analysis, plots, qpcr_settings, input_paths, input_names, metadata)`: a `downloadHandler` named `bundle` that calls `export_run_bundle()`. The bundle's config file is named `params_<analysis_name>.yaml` (Task 11b; `export_run_bundle()` gains this name instead of `run.yaml`). In the config it writes, `results_file`/`platemap_file` are set to `input_names` (original file names), with a YAML comment: "edit these paths to where the files live before running tar_make()".
 - Loading a `run.yaml` on the Upload tab prefills rules, names and figure settings through each module's `initial*` argument.
 
-- [ ] **Step 1: Write failing tests:** the figures module with R2 analysis: `session$returned()$plots` has 3 ggplots, and setting `y_var = "log10_quantity"` falls back to `cq` with a notification. The download module: `output$bundle` produces a zip whose `run.yaml`, when read and passed to `rules_from_config`, equals the module's rules.
+- [ ] **Step 1: Write failing tests:** the figures module with R2 analysis: `session$returned()$plots` has 3 ggplots, and setting `y_var = "log10_quantity"` falls back to `cq` with a notification. The download module: `output$bundle` produces a zip whose `params_<analysis_name>.yaml`, when read and passed to `rules_from_config`, equals the module's rules.
 - [ ] **Step 2: Run.** Expected: FAIL.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Round-trip verification.** In the app, upload R2, set the rules and the plate field (`group: false`), and download the bundle. Unzip it, fix the two paths, copy it to `modules/quantstudio/config/run.yaml`, run `tar_make()`, then compare: `Rscript -e 'all.equal(readr::read_csv("<bundle>/replicate_summary.csv"), readr::read_csv("output/quantstudio/wnv-iso_R2/replicate_summary.csv"))'`. Expected: `TRUE`.
+- [ ] **Step 4: Round-trip verification.** In the app, upload R2, set the rules and the plate field (`group: false`), and download the bundle. Unzip it, fix the two paths and the `output_dir` (to e.g. `output/quantstudio/roundtrip/`), save it as `modules/quantstudio/config/params_roundtrip.yaml`, run `tar_make(names = tidyselect::ends_with("_roundtrip"))`, then compare: `Rscript -e 'all.equal(readr::read_csv("<bundle>/replicate_summary.csv"), readr::read_csv("output/quantstudio/roundtrip/replicate_summary.csv"))'`. Delete `params_roundtrip.yaml` afterwards and run `tar_prune()`. Expected: `TRUE`.
 - [ ] **Step 5: Commit.**
 
 ---
