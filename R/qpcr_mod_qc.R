@@ -7,25 +7,26 @@
 
 # ---- pure helpers ---------------------------------------------------------------------
 
-# Plain-language explanation of each QC check name, for the "What it means" column.
-# Names not listed here are shown as-is, so a new check in check_run_qc() never breaks the tab.
-qc_check_explanations <- c(
-  ntc_conflict = "A no-template control amplified, or a well was both a control and a standard.",
-  cq_without_amp = "QuantStudio gave a Cq but did not call the well as amplified (NO_AMP).",
-  unclassified = "No sample-type rule matches this name (set rules on the Sample types tab).",
-  empty_base_name = "Nothing is left of the name after removing the timepoint and fields."
+# Short "what to do" hints added after a finding's own sentence (check_run_qc()'s `detail`),
+# for the checks where the fix lives on another tab. Checks not listed need no hint, so a
+# new check in check_run_qc() never breaks the tab.
+qc_check_hints <- c(
+  unclassified = "Add a rule for it on the Sample types tab.",
+  empty_base_name = "Check the timepoint and field patterns on the Name fields tab."
 )
 
-# Prepare the QC rows for display: friendly column names, plus the explanation column.
+# Prepare the QC rows for display: friendly column names and ONE explanation column
+# ("What it means"): the finding's own sentence (with the Cq), then the hint when there is one.
 # `qc` is the tibble from check_run_qc().
 format_qc_table <- function(qc) {
   qc |>
     dplyr::mutate(
-      meaning = unname(dplyr::coalesce(qc_check_explanations[.data$check], .data$detail))
+      hint = unname(qc_check_hints[.data$check]),
+      meaning = dplyr::if_else(is.na(.data$hint), .data$detail, paste(.data$detail, .data$hint))
     ) |>
     dplyr::select(
       Well = "well_position", Target = "target", `Sample name` = "sample_name",
-      Check = "check", `What it means` = "meaning", Detail = "detail"
+      Check = "check", `What it means` = "meaning"
     )
 }
 
@@ -59,15 +60,12 @@ mod_qc_ui <- function(id) {
   ns <- shiny::NS(id)
 
   bslib::layout_columns(
-    col_widths = 12,
-    bslib::card(
-      bslib::card_header("Can I show copy numbers?"),
-      shiny::uiOutput(ns("curve_cards"))
-    ),
-    bslib::card(
-      bslib::card_header("Wells that need a second look"),
+    col_widths = 12, fill = FALSE,
+    static_card("Can I show copy numbers?", shiny::uiOutput(ns("curve_cards"))),
+    static_card(
+      "Wells that need a second look",
       shiny::helpText("Upload your files on the Upload tab first. An empty table means no problems were found."),
-      DT::DTOutput(ns("qc_table"))
+      table_box(DT::DTOutput(ns("qc_table"), fill = FALSE))
     )
   )
 }

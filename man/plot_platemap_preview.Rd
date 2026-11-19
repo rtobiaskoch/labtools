@@ -4,11 +4,17 @@
 \alias{plot_platemap_preview}
 \title{Plot the platemap as an 8 x 12 plate}
 \usage{
-plot_platemap_preview(platemap)
+plot_platemap_preview(platemap, show_names = TRUE, hover = FALSE)
 }
 \arguments{
 \item{platemap}{Tibble with `well_position` and `sample_name` (e.g. from
 [read_platemap()]), optionally with `sample_type`.}
+
+\item{show_names}{`TRUE` (default) writes the sample name on each tile. Long names overlap
+on a plate this small, so the Sample types tab turns it off and uses `hover` instead.}
+
+\item{hover}{`TRUE` adds a `text` column to the plot data (`"H7: <sample name> - <type>"`)
+and maps it, so [plotly::ggplotly()] with `tooltip = "text"` shows it on hover.}
 }
 \value{
 A ggplot object.

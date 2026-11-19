@@ -135,7 +135,7 @@ test_that("format_qc_table keeps one row per QC finding with plain-language colu
   qc <- check_run_qc(prepared_wells("r1"))
   shown <- format_qc_table(qc)
   expect_equal(nrow(shown), nrow(qc))
-  expect_named(shown, c("Well", "Target", "Sample name", "Check", "What it means", "Detail"))
+  expect_named(shown, c("Well", "Target", "Sample name", "Check", "What it means"))
   expect_true(all(nzchar(shown$`What it means`)))
 })
 
@@ -174,4 +174,26 @@ test_that("qpcr_app_ui has the six tabs in order", {
 
 test_that("run_qpcr_app returns a shiny app object when no run arguments are given", {
   expect_s3_class(run_qpcr_app(), "shiny.appobj")
+})
+
+test_that("the optional settings input names both file kinds and accepts any yaml", {
+  html <- as.character(mod_upload_ui("upload"))
+  expect_match(html, "params_&lt;name&gt;.yaml or run.yaml", fixed = TRUE)
+  expect_match(html, ".yaml,.yml", fixed = TRUE)
+})
+
+test_that("the QC table has one explanation column: no repeated text, Cq to 2 decimals", {
+  qc <- check_run_qc(prepared_wells("r1"))
+  shown <- format_qc_table(qc)
+  expect_false("Detail" %in% names(shown))
+  expect_true(all(nzchar(shown$`What it means`)))
+  # No finding says the same sentence twice.
+  expect_false(any(purrr::map_lgl(shown$`What it means`, function(text) {
+    sentences <- trimws(strsplit(text, "(?<=\\.)\\s+", perl = TRUE)[[1]])
+    anyDuplicated(sentences) > 0
+  })))
+  # Cq values in the explanations carry at most 2 decimals.
+  expect_false(any(grepl("Cq [0-9]+\\.[0-9]{3,}", shown$`What it means`)))
+  expect_false(any(grepl("Cq [0-9]+\\.[0-9]{3,}", qc$detail)))
+  expect_true(any(grepl("Cq [0-9]+\\.[0-9]{2}\\b", qc$detail)))
 })

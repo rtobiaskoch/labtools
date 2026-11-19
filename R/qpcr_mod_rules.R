@@ -70,6 +70,10 @@ list_unmatched_wells <- function(wells) {
   unmatched <- wells |>
     dplyr::distinct(dplyr::pick(dplyr::all_of(c("well_position", "sample_name", "sample_type")))) |>
     dplyr::filter(!is.na(.data$sample_name), is.na(.data$sample_type))
+  # paste0() on zero-length vectors would give " ()" (one string), not nothing.
+  if (nrow(unmatched) == 0) {
+    return(character())
+  }
   paste0(unmatched$well_position, " (", unmatched$sample_name, ")")
 }
 
@@ -84,15 +88,15 @@ mod_rules_ui <- function(id) {
   ns <- shiny::NS(id)
 
   bslib::layout_columns(
-    col_widths = c(7, 5),
-    bslib::card(
-      bslib::card_header("Rules (the first matching rule wins)"),
+    col_widths = c(7, 5), fill = FALSE,
+    static_card(
+      "Rules (the first matching rule wins)",
       shiny::helpText(
         "Double-click a cell to edit it. Match type: starts_with, contains, ends_with or regex. ",
         "Role: sample, standard, neg_control or pos_control. ",
         "Select a row, then use the buttons to move or remove it."
       ),
-      DT::DTOutput(ns("rules_table")),
+      table_box(DT::DTOutput(ns("rules_table"), fill = FALSE)),
       shiny::div(
         class = "d-flex flex-wrap gap-2 mt-2",
         shiny::actionButton(ns("add_rule"), "Add rule"),
@@ -104,9 +108,10 @@ mod_rules_ui <- function(id) {
       shiny::fileInput(ns("preset_file"), "Load a rules preset (.yaml)", accept = c(".yaml", ".yml")),
       shiny::uiOutput(ns("rule_problems"))
     ),
-    bslib::card(
-      bslib::card_header("Plate"),
-      shiny::plotOutput(ns("plate"), height = "380px"),
+    static_card(
+      "Plate",
+      shiny::helpText("Hover over a tile to see the full sample name."),
+      plotly::plotlyOutput(ns("plate"), height = "380px", fill = FALSE),
       shiny::uiOutput(ns("unmatched_wells"))
     )
   )
@@ -279,10 +284,11 @@ mod_rules_server <- function(id, wells, initial_rules, ignore_case = shiny::reac
     # Wells with sample types from the valid rules.
     classified <- shiny::reactive(classify_samples(wells(), valid_rules(), ignore_case()))
 
-    output$plate <- shiny::renderPlot({
+    # Tiles carry no text (long names overlap); the full name is in the hover tooltip.
+    output$plate <- plotly::renderPlotly({
       plate <- classified() |>
         dplyr::distinct(dplyr::pick(dplyr::all_of(c("well_position", "sample_name", "sample_type"))))
-      plot_platemap_preview(plate)
+      plotly::ggplotly(plot_platemap_preview(plate, show_names = FALSE, hover = TRUE), tooltip = "text")
     })
 
     output$unmatched_wells <- shiny::renderUI({

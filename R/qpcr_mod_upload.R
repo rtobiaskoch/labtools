@@ -63,9 +63,13 @@ plate_fill_colours <- function(sample_types) {
 #'
 #' @param platemap Tibble with `well_position` and `sample_name` (e.g. from
 #'   [read_platemap()]), optionally with `sample_type`.
+#' @param show_names `TRUE` (default) writes the sample name on each tile. Long names overlap
+#'   on a plate this small, so the Sample types tab turns it off and uses `hover` instead.
+#' @param hover `TRUE` adds a `text` column to the plot data (`"H7: <sample name> - <type>"`)
+#'   and maps it, so [plotly::ggplotly()] with `tooltip = "text"` shows it on hover.
 #' @return A ggplot object.
 #' @export
-plot_platemap_preview <- function(platemap) {
+plot_platemap_preview <- function(platemap, show_names = TRUE, hover = FALSE) {
   is_classified <- "sample_type" %in% names(platemap)
   plate <- platemap |>
     dplyr::mutate(
@@ -84,14 +88,31 @@ plot_platemap_preview <- function(platemap) {
         dplyr::if_else(.data$has_name, "named", "blank")
       }
     )
+  if (hover) {
+    plate <- dplyr::mutate(plate, text = dplyr::if_else(
+      .data$has_name, paste0(.data$well_position, ": ", .data$sample_name, " - ", .data$status),
+      paste0(.data$well_position, ": blank")
+    ))
+  }
   sample_types <- if (is_classified) sort(unique(stats::na.omit(plate$sample_type))) else character()
   # Legend only for the sample types (and "unmatched" when there is any), not for "blank".
   legend_breaks <- if (is_classified) c(sample_types, intersect("unmatched", plate$status)) else NULL
 
-  ggplot2::ggplot(plate, ggplot2::aes(x = .data$column_number, y = .data$row_letter)) +
-    ggplot2::geom_tile(ggplot2::aes(fill = .data$status), colour = "white") +
+  # `text` is mapped for the whole plot (not a layer) so ggplot2 does not warn about an unknown
+  # aesthetic; only plotly uses it.
+  base_mapping <- if (hover) {
+    ggplot2::aes(x = .data$column_number, y = .data$row_letter, text = .data$text)
+  } else {
+    ggplot2::aes(x = .data$column_number, y = .data$row_letter)
+  }
+  name_layer <- if (show_names) {
     # na.rm: blank wells have no label, which is expected, not a warning.
-    ggplot2::geom_text(ggplot2::aes(label = .data$sample_name), size = 2.4, na.rm = TRUE) +
+    ggplot2::geom_text(ggplot2::aes(label = .data$sample_name), size = 2.4, na.rm = TRUE)
+  }
+
+  ggplot2::ggplot(plate, base_mapping) +
+    ggplot2::geom_tile(ggplot2::aes(fill = .data$status), colour = "white") +
+    name_layer +
     # Row A at the top and columns 1-12 along the top, like the physical plate.
     ggplot2::scale_y_discrete(limits = rev, name = NULL) +
     ggplot2::scale_x_continuous(breaks = 1:12, position = "top", name = NULL, expand = c(0, 0)) +
@@ -116,25 +137,21 @@ mod_upload_ui <- function(id) {
   ns <- shiny::NS(id)
 
   bslib::layout_sidebar(
+    fillable = FALSE, fill = FALSE,
     sidebar = bslib::sidebar(
       width = 340,
       shiny::fileInput(ns("results"), "1. QuantStudio results (.xls / .xlsx)",
                        accept = c(".xls", ".xlsx")),
       shiny::fileInput(ns("platemap"), "2. Platemap (.csv, 8 rows x 12 columns)",
                        accept = ".csv"),
-      shiny::fileInput(ns("run_config"), "Optional: settings from an earlier session (run.yaml)",
+      shiny::fileInput(ns("run_config"),
+                       "Optional: settings from an earlier session (params_<name>.yaml or run.yaml)",
                        accept = c(".yaml", ".yml")),
       shiny::helpText("Upload the 'Standard Curve Result' export from QuantStudio if you want ",
                       "copy numbers. Nothing leaves this computer or server session.")
     ),
-    bslib::card(
-      bslib::card_header("Run information"),
-      shiny::uiOutput(ns("run_info"))
-    ),
-    bslib::card(
-      bslib::card_header("Plate preview"),
-      shiny::plotOutput(ns("plate_preview"), height = "380px")
-    )
+    static_card("Run information", shiny::uiOutput(ns("run_info"))),
+    static_card("Plate preview", shiny::plotOutput(ns("plate_preview"), height = "380px", fill = FALSE))
   )
 }
 

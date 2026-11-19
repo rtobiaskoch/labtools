@@ -179,3 +179,12 @@ test_that("the module UI has the controls and plot outputs the tab needs", {
   }
   expect_match(html, "plotly", ignore.case = TRUE)
 })
+
+test_that("each plot has an explicit height and its card does not squeeze it", {
+  html <- as.character(mod_figures_ui("figures"))
+  expect_match(html, "height:520px")          # timecourse
+  expect_match(html, "height:420px")          # overview
+  expect_match(html, "height:450px")          # standard curve
+  # No card may be a flexible (fill) item: that is what squashed the plots in a short window.
+  expect_no_match(html, "html-fill-item")
+})

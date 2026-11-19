@@ -63,6 +63,26 @@ current_state_value <- function(state, source) {
   if (!is.null(state) && identical(state$source, source)) state$value else NULL
 }
 
+# A bslib card that keeps the size its content asks for. bslib cards are "fill" items by
+# default: inside a window-sized layout they shrink to share the screen height, which squashed
+# the plots to a few pixels and let buttons be drawn over the end of a table. A static card
+# (and card body) is as tall as its content, and the page scrolls instead.
+# `title` is the header text; `...` is the card content.
+static_card <- function(title, ...) {
+  bslib::card(
+    fill = FALSE,
+    bslib::card_header(title),
+    bslib::card_body(fillable = FALSE, fill = FALSE, ...)
+  )
+}
+
+# A box for a DT table: the table is as tall as its rows (scrolling sideways when wide) and
+# the elements after it (buttons, help text) come below it in normal flow. Used with
+# DT::DTOutput(fill = FALSE).
+table_box <- function(...) {
+  shiny::div(class = "qpcr-table-box", style = "overflow-x: auto;", ...)
+}
+
 # An inline red message for the tabs (NULL when there is nothing to say).
 # `problems` is a character vector; `intro` is the sentence shown above the list.
 problem_alert <- function(problems, intro) {
@@ -105,6 +125,8 @@ qpcr_app_ui <- function() {
     title = "qPCR plots",
     id = "main_tabs",
     theme = bslib::bs_theme(version = 5),
+    # Pages scroll instead of squeezing their cards into the window height (see static_card()).
+    fillable = FALSE,
     # config_problem: why an uploaded settings file was not applied (empty when it was fine).
     bslib::nav_panel("Upload", shiny::uiOutput("config_problem"), mod_upload_ui("upload")),
     bslib::nav_panel("QC", mod_qc_ui("qc")),

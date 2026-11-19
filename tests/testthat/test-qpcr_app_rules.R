@@ -260,3 +260,39 @@ test_that("an empty sample type is reported as a rule problem", {
   rules$sample_type[3] <- ""
   expect_match(describe_rule_problems(rules), "^Rule 3 \\(sample_type\\).*cannot be empty")
 })
+
+test_that("list_unmatched_wells is empty (not ' ()') when every named well matches", {
+  matched <- prepared_wells("surv")                      # classified with the default rules
+  expect_identical(list_unmatched_wells(matched), character())
+  unmatched <- prepared_wells("r2") |> classify_samples(default_rules())
+  expect_true(all(grepl("^[A-H][0-9]+ \\(.+\\)$", list_unmatched_wells(unmatched))))
+})
+
+test_that("the nothing-unmatched message is neutral, red only for unmatched wells", {
+  shiny::testServer(mod_rules_server, args = list(
+    wells = shiny::reactive(prepared_wells("surv")), initial_rules = shiny::reactive(default_rules())
+  ), {
+    expect_match(output$unmatched_wells$html, "Every named well matches a rule.")
+    expect_no_match(output$unmatched_wells$html, "text-danger")
+  })
+})
+
+test_that("the plate preview can drop the tile labels and carry the sample name as hover text", {
+  wells <- prepared_wells("r2") |> classify_samples(default_rules()) |>
+    dplyr::distinct(well_position, sample_name, sample_type)
+  plot <- plot_platemap_preview(wells, show_names = FALSE, hover = TRUE)
+  layer_geoms <- purrr::map_chr(plot$layers, ~ class(.x$geom)[[1]])
+  expect_false("GeomText" %in% layer_geoms)                # no (overlapping) text on the tiles
+  expect_true(any(grepl("^H7: _p1_d6", plot$data$text)))   # full name, well and type for the tooltip
+  expect_true("GeomText" %in% purrr::map_chr(plot_platemap_preview(wells)$layers, ~ class(.x$geom)[[1]]))
+  expect_s3_class(plotly::ggplotly(plot, tooltip = "text"), "plotly")
+})
+
+test_that("the table tabs keep their buttons below the tables (non-filling layout)", {
+  rules_html <- as.character(mod_rules_ui("rules"))
+  names_html <- as.character(mod_names_ui("names"))
+  # Each DT sits in a box that does not fill/stretch with its card.
+  expect_equal(lengths(regmatches(rules_html, gregexpr("qpcr-table-box", rules_html))), 1)
+  expect_equal(lengths(regmatches(names_html, gregexpr("qpcr-table-box", names_html))), 3)  # 2 editors + preview
+  expect_no_match(as.character(qpcr_app_ui()), "bslib-page-main.*html-fill-container.*rules-add_rule")
+})

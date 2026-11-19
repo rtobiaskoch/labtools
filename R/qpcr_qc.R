@@ -74,7 +74,8 @@ check_run_qc <- function(wells) {
   # Per-well facts used by several checks (all come from the `wells` columns).
   is_blank     <- is.na(wells$sample_name)
   has_cq       <- !is.na(wells$cq)
-  cq_text      <- paste0("Cq ", format(wells$cq, trim = TRUE))
+  # Cq to 2 decimals: the instrument's 5 decimals are noise in a sentence for a person.
+  cq_text      <- paste0("Cq ", format(round(wells$cq, 2), nsmall = 2, trim = TRUE))
   is_qs_std    <- wells$task %in% "STANDARD"
   is_qs_ntc    <- wells$task %in% "NTC"
   role_text    <- dplyr::coalesce(wells$role, "no role")

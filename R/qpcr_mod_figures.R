@@ -94,6 +94,7 @@ mod_figures_ui <- function(id) {
   choices <- figure_choices(NULL)
 
   bslib::layout_sidebar(
+    fillable = FALSE, fill = FALSE,
     sidebar = bslib::sidebar(
       width = 320,
       # Drawn by the server: the copies option is disabled when the run has no usable curve.
@@ -110,18 +111,19 @@ mod_figures_ui <- function(id) {
       shiny::helpText("These tick boxes only change what is shown here. The download always ",
                       "contains every target and sample, so it can be reproduced from its settings file.")
     ),
-    bslib::card(
-      bslib::card_header("Samples over time"),
+    # Static cards with explicit plot heights: the plots keep their size at any window height.
+    static_card(
+      "Samples over time",
       shiny::helpText("Hover over a point to see the sample name (CSU id), well and Cq."),
-      plotly::plotlyOutput(ns("timecourse"), height = "480px")
+      plotly::plotlyOutput(ns("timecourse"), height = "520px", fill = FALSE)
     ),
-    bslib::card(
-      bslib::card_header("Every well by sample type"),
-      plotly::plotlyOutput(ns("overview"), height = "420px")
+    static_card(
+      "Every well by sample type",
+      plotly::plotlyOutput(ns("overview"), height = "420px", fill = FALSE)
     ),
-    bslib::card(
-      bslib::card_header("Standard curve"),
-      shiny::plotOutput(ns("standard_curve"), height = "380px")
+    static_card(
+      "Standard curve",
+      shiny::plotOutput(ns("standard_curve"), height = "450px", fill = FALSE)
     )
   )
 }

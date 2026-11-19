@@ -162,22 +162,22 @@ mod_names_ui <- function(id) {
   ns <- shiny::NS(id)
 
   bslib::layout_columns(
-    col_widths = c(5, 7),
-    bslib::card(
-      bslib::card_header("Timepoint"),
+    col_widths = c(5, 7), fill = FALSE,
+    static_card(
+      "Timepoint",
       # Mode and pattern are drawn by the server so they start from the initial settings.
       shiny::uiOutput(ns("timepoint_controls")),
       shiny::helpText("Simple: the text before the day number, e.g. _d finds _d2 as day 2. ",
                       "Regex: a regular expression with ONE group around the day, e.g. -day(\\d+)$."),
       shiny::h6("Reference labels (plotted before day 0)"),
-      DT::DTOutput(ns("reference_table")),
+      table_box(DT::DTOutput(ns("reference_table"), fill = FALSE)),
       shiny::div(
         class = "d-flex gap-2 mt-2",
         shiny::actionButton(ns("add_reference"), "Add label"),
         shiny::actionButton(ns("remove_reference"), "Remove selected")
       ),
       shiny::h6(class = "mt-3", "Extra name fields (e.g. plate from _p1)"),
-      DT::DTOutput(ns("fields_table")),
+      table_box(DT::DTOutput(ns("fields_table"), fill = FALSE)),
       shiny::div(
         class = "d-flex gap-2 mt-2",
         shiny::actionButton(ns("add_field"), "Add field"),
@@ -188,10 +188,10 @@ mod_names_ui <- function(id) {
                       "the plate, which is only shown on hover."),
       shiny::uiOutput(ns("name_problems"))
     ),
-    bslib::card(
-      bslib::card_header("Preview: sample name -> parts"),
+    static_card(
+      "Preview: sample name -> parts",
       shiny::helpText("Red: nothing is left of the name. Yellow: no timepoint was found."),
-      DT::DTOutput(ns("names_preview"))
+      table_box(DT::DTOutput(ns("names_preview"), fill = FALSE))
     )
   )
 }
