@@ -40,7 +40,7 @@ load_config <- function(config_path, defaults_path = "config/default.yaml") {
 
 #' Validate configuration against expected schema
 #'
-#' Checks that required keys exist and values are of expected types.
+#' Checks that required keys exist and have a value (not `NULL`, `NA` or an empty string).
 #' Stops with an informative error if validation fails.
 #'
 #' @param config Named list. The configuration to validate.
@@ -49,7 +49,12 @@ load_config <- function(config_path, defaults_path = "config/default.yaml") {
 validate_config <- function(config) {
   required_keys <- c("input_path", "output_dir", "analysis_name")
 
-  missing <- setdiff(required_keys, names(config))
+  # A key that is absent, or present but empty (YAML `key: ~` or `key: ""`, which
+  # merge_config() keeps), has no usable value: count it as missing.
+  has_no_value <- function(value) {
+    is.null(value) || length(value) == 0 || (length(value) == 1 && (is.na(value) || !nzchar(trimws(value))))
+  }
+  missing <- required_keys[purrr::map_lgl(required_keys, function(key) has_no_value(config[[key]]))]
   if (length(missing) > 0) {
     stop("Missing required config keys: ", paste(missing, collapse = ", "))
   }

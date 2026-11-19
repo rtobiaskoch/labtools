@@ -273,3 +273,33 @@ test_that("an explicit null in a params file (facet: ~) overrides the default in
   plots <- make_qpcr_plots(analysis, cfg$qpcr)
   expect_s3_class(plots$timecourse$facet, "FacetNull")
 })
+
+test_that("validate_qpcr_config rejects settings that a `~` has blanked (detection, standards, ignore_case)", {
+  blank <- function(...) {
+    config <- valid_test_config()
+    config$qpcr[names(list(...))] <- list(...)
+    config
+  }
+  expect_error(validate_qpcr_config(blank(detection = NULL)), "require_amp", class = "qpcr_config_error")
+  expect_error(validate_qpcr_config(blank(detection = list(require_amp = NULL))), "require_amp",
+               class = "qpcr_config_error")
+  expect_error(validate_qpcr_config(blank(detection = list(require_amp = "yes"))), "require_amp",
+               class = "qpcr_config_error")
+  expect_error(validate_qpcr_config(blank(standards = NULL)), "min_detected", class = "qpcr_config_error")
+  expect_error(validate_qpcr_config(blank(standards = list(min_detected = -1))), "min_detected",
+               class = "qpcr_config_error")
+  expect_error(validate_qpcr_config(blank(ignore_case = NULL)), "ignore_case", class = "qpcr_config_error")
+  expect_invisible(validate_qpcr_config(valid_test_config()))
+})
+
+test_that("a params file with `detection: ~` fails the pipeline's checks with a plain message", {
+  d <- withr::local_tempdir()
+  file.copy(test_path("../../modules/quantstudio/config/default.yaml"), file.path(d, "default.yaml"))
+  settings <- test_qpcr_settings("r1")
+  writeLines(c("analysis_name: x", "output_dir: out/", "qpcr:",
+               paste0("  results_file: ", settings$results_file),
+               paste0("  platemap_file: ", settings$platemap_file), "  detection: ~"),
+             file.path(d, "params_x.yaml"))
+  cfg <- load_config(file.path(d, "params_x.yaml"), file.path(d, "default.yaml"))
+  expect_error(validate_qpcr_config(cfg), "require_amp", class = "qpcr_config_error")
+})

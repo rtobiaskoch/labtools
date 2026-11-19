@@ -21,7 +21,8 @@ another computer; every other check still runs.}
 Checks, in order: the results and platemap files exist; every rule (from
 `qpcr$rules`, or from `qpcr$rules_preset` when the config has none) has `match_type`,
 `pattern`, `sample_type` and `role`, with an allowed `match_type` and `role`; the
-timepoint and each name field have a usable pattern (in regex mode, exactly one
+`ignore_case` and `detection$require_amp` are true/false and `standards$min_detected` is a
+number; the timepoint and each name field have a usable pattern (in regex mode, exactly one
 capture group); field names are unique and do not clash with columns the analysis
 already creates; a field's `group`, when given, is `TRUE` or `FALSE`; `figures$y_var`
 is `"cq"` or `"log10_quantity"`; `figures$nd_cq`, when given, is a single positive

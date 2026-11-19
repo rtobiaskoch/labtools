@@ -223,7 +223,8 @@ grouping_field_names <- function(fields) {
 #' Checks, in order: the results and platemap files exist; every rule (from
 #' `qpcr$rules`, or from `qpcr$rules_preset` when the config has none) has `match_type`,
 #' `pattern`, `sample_type` and `role`, with an allowed `match_type` and `role`; the
-#' timepoint and each name field have a usable pattern (in regex mode, exactly one
+#' `ignore_case` and `detection$require_amp` are true/false and `standards$min_detected` is a
+#' number; the timepoint and each name field have a usable pattern (in regex mode, exactly one
 #' capture group); field names are unique and do not clash with columns the analysis
 #' already creates; a field's `group`, when given, is `TRUE` or `FALSE`; `figures$y_var`
 #' is `"cq"` or `"log10_quantity"`; `figures$nd_cq`, when given, is a single positive
@@ -272,6 +273,19 @@ validate_qpcr_config <- function(config, check_files = TRUE) {
   if (anyDuplicated(field_names) > 0) {
     abort_config("qpcr$fields", paste0("has duplicate names: ",
                                        paste(unique(field_names[duplicated(field_names)]), collapse = ", "), "."))
+  }
+
+  # ---- settings the analysis reads (a YAML `~` keeps them as NULL, see merge_config()) ----
+  is_flag <- function(x) is.logical(x) && length(x) == 1 && !is.na(x)
+  if (!is_flag(qpcr$ignore_case)) {
+    abort_config("qpcr$ignore_case", "must be true or false.")
+  }
+  if (!is_flag(qpcr$detection$require_amp)) {
+    abort_config("qpcr$detection$require_amp", "must be true or false.")
+  }
+  min_detected <- qpcr$standards$min_detected
+  if (!(is.numeric(min_detected) && length(min_detected) == 1 && !is.na(min_detected) && min_detected >= 0)) {
+    abort_config("qpcr$standards$min_detected", "must be a single number, 0 or more.")
   }
 
   # ---- figures ----

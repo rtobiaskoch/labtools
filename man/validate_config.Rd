@@ -13,6 +13,6 @@ validate_config(config)
 TRUE invisibly if valid; stops with error otherwise.
 }
 \description{
-Checks that required keys exist and values are of expected types.
+Checks that required keys exist and have a value (not `NULL`, `NA` or an empty string).
 Stops with an informative error if validation fails.
 }
