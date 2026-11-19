@@ -77,6 +77,7 @@ test_that("save_qpcr_outputs writes png, pdf and csv per name without warnings",
 })
 
 test_that("outputs include self-contained interactive html", {
+  skip_if_not(pandoc_is_available(), "pandoc not available")
   qp <- test_qpcr_settings("r2"); a <- analyse_qpcr_run(qp$results_file, qp$platemap_file, qp)
   out <- withr::local_tempdir()
   paths <- save_qpcr_outputs(make_qpcr_plots(a, qp), list(wells = a$wells), out, qp$figures,
@@ -90,10 +91,35 @@ test_that("outputs include self-contained interactive html", {
 })
 
 test_that("a run with no timepoints gets overview.html but no timecourse.html", {
+  skip_if_not(pandoc_is_available(), "pandoc not available")
   qp <- test_qpcr_settings("surv"); a <- analyse_qpcr_run(qp$results_file, qp$platemap_file, qp)
   paths <- save_qpcr_outputs(make_qpcr_plots(a, qp), list(), withr::local_tempdir(), qp$figures,
                              analysis = a, qpcr = qp)
   expect_equal(basename(paths[grepl("\\.html$", paths)]), "overview.html")
+})
+
+test_that("without pandoc the html is skipped with one message and the bundle still builds", {
+  testthat::local_mocked_bindings(pandoc_is_available = function() FALSE)
+  analysis <- build_test_analysis()
+  settings <- test_qpcr_settings("r1")
+  plots <- make_qpcr_plots(analysis, settings)
+  zip_path <- withr::local_tempfile(fileext = ".zip")
+  expect_message(
+    export_run_bundle(analysis, plots, list(qpcr = settings),
+                      c(results = settings$results_file, platemap = settings$platemap_file),
+                      list(run_name = "r1"), zip_path),
+    "pandoc was not found"
+  )
+  files <- zip::zip_list(zip_path)$filename
+  expect_false(any(grepl("\\.html$", files)))
+  expect_true(all(c("timecourse.png", "overview.pdf", "wells.csv", "run.yaml") %in% files))
+})
+
+test_that("a failed copy of the html raises a classed error", {
+  skip_if_not(pandoc_is_available(), "pandoc not available")
+  widget <- plot_overview_interactive(prepared_wells("r1"))
+  missing_dir <- file.path(withr::local_tempdir(), "no", "such", "dir", "w.html")
+  expect_error(save_self_contained_widget(widget, missing_dir), class = "qpcr_export_error")
 })
 
 test_that("without analysis and qpcr no html is written", {
@@ -104,6 +130,7 @@ test_that("without analysis and qpcr no html is written", {
 })
 
 test_that("export_run_bundle zips figures, tables, config, log and session info", {
+  skip_if_not(pandoc_is_available(), "pandoc not available")
   analysis <- build_test_analysis()
   settings <- test_qpcr_settings("r1")
   plots <- make_qpcr_plots(analysis, settings)

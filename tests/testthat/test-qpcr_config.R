@@ -123,6 +123,30 @@ test_that("analyse_qpcr_run summarises by grouping fields only (plate does not s
   expect_equal(nrow(dplyr::filter(a$summary, base_name == "CSU8660", timepoint_label == "d0")), 1)
 })
 
+test_that("resolve_y_var falls back to Cq unless every plotted target has copies", {
+  # R1 has a valid curve; R2 does not; a run without timepoints has nothing to fall back for.
+  r1 <- prepared_wells("r1"); r2 <- prepared_wells("r2")
+  expect_equal(resolve_y_var(r1, assess_standard_curve(r1), "log10_quantity"), "log10_quantity")
+  expect_equal(resolve_y_var(r2, assess_standard_curve(r2), "log10_quantity"), "cq")
+  expect_equal(resolve_y_var(r2, assess_standard_curve(r2), "cq"), "cq")
+  surv <- prepared_wells("surv")
+  expect_equal(resolve_y_var(surv, assess_standard_curve(surv), "log10_quantity"), "log10_quantity")
+})
+
+test_that("html and png figures use the same y variable when copies are unavailable", {
+  skip_if_not(pandoc_is_available(), "pandoc not available")
+  qp <- test_qpcr_settings("r2"); qp$figures$y_var <- "log10_quantity"
+  a <- analyse_qpcr_run(qp$results_file, qp$platemap_file, qp)
+  out <- withr::local_tempdir()
+  expect_message(plots <- make_qpcr_plots(a, qp), "Cq")
+  expect_no_message(paths <- save_qpcr_outputs(plots, list(), out, qp$figures, analysis = a, qpcr = qp))
+  expect_equal(plots$timecourse$scales$get_scales("y")$name, "Cq")
+  html <- paste(readLines(file.path(out, "timecourse.html"), warn = FALSE), collapse = "")
+  # Tooltips of the means name the plotted scale.
+  expect_match(html, "mean Cq")
+  expect_no_match(html, "mean log10 copies")
+})
+
 test_that("make_qpcr_plots passes nd_cq to the timecourse", {
   qp <- test_qpcr_settings("r2"); qp$figures$nd_cq <- 45
   a <- analyse_qpcr_run(qp$results_file, qp$platemap_file, qp)

@@ -125,11 +125,29 @@ save_qpcr_outputs <- function(plots, tables, out_dir, figures, analysis = NULL, 
   plot_paths <- purrr::imap(plots, save_one_plot)
   table_paths <- purrr::imap_chr(tables, save_one_table)
   html_paths <- if (!is.null(analysis) && !is.null(qpcr)) {
-    save_interactive_outputs(analysis, qpcr, out_dir)
+    if (pandoc_is_available()) {
+      save_interactive_outputs(analysis, qpcr, out_dir)
+    } else {
+      # Self-contained html needs pandoc; everything else is still written.
+      message("Interactive .html plots skipped: pandoc was not found. Install pandoc ",
+              "(it ships with RStudio) to get timecourse.html and overview.html.")
+      character()
+    }
   } else {
     character()
   }
   c(unlist(plot_paths, use.names = FALSE), unname(table_paths), html_paths)
+}
+
+# TRUE when pandoc, which htmlwidgets::saveWidget(selfcontained = TRUE) needs, can be found.
+# Uses rmarkdown's search (it also knows RStudio's bundled pandoc) when rmarkdown is
+# installed, otherwise looks on the PATH. A separate function so tests can mock it.
+pandoc_is_available <- function() {
+  if (requireNamespace("rmarkdown", quietly = TRUE)) {
+    rmarkdown::pandoc_available()
+  } else {
+    nzchar(Sys.which("pandoc"))
+  }
 }
 
 # Write timecourse.html and overview.html into `out_dir` and return their paths.
@@ -142,11 +160,8 @@ save_interactive_outputs <- function(analysis, qpcr, out_dir) {
   widgets <- list()
 
   if (!all(is.na(wells$timepoint_label))) {
-    # Same y-axis rule as make_qpcr_plots(), without repeating its message.
-    y_var <- figures$y_var
-    if (identical(y_var, "log10_quantity") && !copies_available_for_plot(wells, analysis$curve_status)) {
-      y_var <- "cq"
-    }
+    # Same y-axis rule as make_qpcr_plots() (one shared helper, so html and png agree).
+    y_var <- resolve_y_var(wells, analysis$curve_status, figures$y_var)
     widgets$timecourse <- plot_timecourse_interactive(
       wells, analysis$summary, y_var = y_var, colour = figures$colour, facet = figures$facet,
       linetype = figures$linetype, reverse_cq_axis = figures$reverse_cq_axis,
@@ -171,7 +186,13 @@ save_self_contained_widget <- function(widget, html_path) {
   on.exit(unlink(staging_dir, recursive = TRUE), add = TRUE)
   staged_path <- file.path(staging_dir, basename(html_path))
   htmlwidgets::saveWidget(widget, staged_path, selfcontained = TRUE)
-  file.copy(staged_path, html_path, overwrite = TRUE)
+  # The result is checked below, so file.copy()'s own warning would only repeat it.
+  copied <- suppressWarnings(file.copy(staged_path, html_path, overwrite = TRUE))
+  if (!isTRUE(copied)) {
+    rlang::abort(paste0("Could not write the interactive plot to '", html_path,
+                        "'. Check that the folder exists and is writable."),
+                 class = "qpcr_export_error")
+  }
   html_path
 }
 

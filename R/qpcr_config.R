@@ -172,6 +172,20 @@ copies_available_for_plot <- function(wells, curve_status) {
   length(plotted_targets) > 0 && all(plotted_targets %in% targets_with_copies)
 }
 
+# The y variable the timecourse actually uses. `requested` is `figures$y_var`; copies
+# ("log10_quantity") are only used when every plotted target has them (see
+# copies_available_for_plot()), otherwise Cq. The ONE place that rule lives: the png/pdf
+# figures (make_qpcr_plots()) and the html figures (save_qpcr_outputs()) both call it.
+# `wells` is the analysed wells tibble, `curve_status` from assess_standard_curve().
+resolve_y_var <- function(wells, curve_status, requested) {
+  has_timepoints <- !all(is.na(wells$timepoint_label))
+  if (identical(requested, "log10_quantity") && has_timepoints &&
+      !copies_available_for_plot(wells, curve_status)) {
+    return("cq")
+  }
+  requested
+}
+
 # A blank ggplot that says why there is no timecourse (used for runs whose sample names
 # carry no timepoint, e.g. a surveillance plate).
 plot_no_timepoints <- function() {
@@ -405,12 +419,10 @@ make_qpcr_plots <- function(analysis, qpcr) {
   has_timepoints <- !all(is.na(wells$timepoint_label))
 
   # Fall back to Cq when copies were asked for but are not trustworthy for every target.
-  y_var <- figures$y_var
-  if (identical(y_var, "log10_quantity") && has_timepoints &&
-      !copies_available_for_plot(wells, analysis$curve_status)) {
+  y_var <- resolve_y_var(wells, analysis$curve_status, figures$y_var)
+  if (!identical(y_var, figures$y_var)) {
     message("Copies are not available for every plotted target (see the standard-curve ",
             "check), so the timecourse shows Cq instead of log10 copies.")
-    y_var <- "cq"
   }
 
   timecourse <- if (has_timepoints) {
