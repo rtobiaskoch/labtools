@@ -76,6 +76,33 @@ test_that("save_qpcr_outputs writes png, pdf and csv per name without warnings",
   expect_true(all(file.exists(paths)))
 })
 
+test_that("outputs include self-contained interactive html", {
+  qp <- test_qpcr_settings("r2"); a <- analyse_qpcr_run(qp$results_file, qp$platemap_file, qp)
+  out <- withr::local_tempdir()
+  paths <- save_qpcr_outputs(make_qpcr_plots(a, qp), list(wells = a$wells), out, qp$figures,
+                             analysis = a, qpcr = qp)
+  html <- paths[grepl("\\.html$", paths)]
+  expect_setequal(basename(html), c("timecourse.html", "overview.html")); expect_true(all(file.exists(html)))
+  expect_false(any(dir.exists(sub("\\.html$", "_files", html))))   # self-contained: no side folder
+  expect_setequal(list.files(out, pattern = "_files$"), character())
+  # The CSU id is in the page (hover text is embedded in the widget data).
+  expect_true(any(grepl("CSU4964_p1_d2", readLines(file.path(out, "timecourse.html"), warn = FALSE))))
+})
+
+test_that("a run with no timepoints gets overview.html but no timecourse.html", {
+  qp <- test_qpcr_settings("surv"); a <- analyse_qpcr_run(qp$results_file, qp$platemap_file, qp)
+  paths <- save_qpcr_outputs(make_qpcr_plots(a, qp), list(), withr::local_tempdir(), qp$figures,
+                             analysis = a, qpcr = qp)
+  expect_equal(basename(paths[grepl("\\.html$", paths)]), "overview.html")
+})
+
+test_that("without analysis and qpcr no html is written", {
+  analysis <- build_test_analysis()
+  paths <- save_qpcr_outputs(list(overview = plot_sample_overview(analysis$wells)), list(),
+                             withr::local_tempdir(), test_qpcr_settings("r1")$figures)
+  expect_false(any(grepl("\\.html$", paths)))
+})
+
 test_that("export_run_bundle zips figures, tables, config, log and session info", {
   analysis <- build_test_analysis()
   settings <- test_qpcr_settings("r1")
@@ -88,7 +115,8 @@ test_that("export_run_bundle zips figures, tables, config, log and session info"
   expect_setequal(
     zip::zip_list(zip_path)$filename,
     c(paste0(rep(c("timecourse", "overview", "standard_curve"), each = 2), c(".png", ".pdf")),
-      "wells.csv", "replicate_summary.csv", "qc.csv", "run.yaml", "run_log.yaml", "sessionInfo.txt")
+      "timecourse.html", "overview.html", "wells.csv", "replicate_summary.csv", "qc.csv", "run.yaml",
+      "run_log.yaml", "sessionInfo.txt")
   )
 })
 

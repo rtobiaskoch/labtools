@@ -73,7 +73,12 @@ targets::tar_make(names = tidyselect::starts_with("quantstudio_"))
 Outputs go to the `output_dir` set in that config, for example
 `output/quantstudio/wnv-s_iso_R1/`. Each run therefore keeps its own figures,
 CSVs and `logs/run_*.yaml`, even though the targets cache in `_targets/` only
-holds the most recent run.
+holds the most recent run. Besides the png/pdf figures each run writes
+self-contained `timecourse.html` and `overview.html` (hover a point to see the
+sample name, well, timepoint, plate and Cq). The timecourse is coloured by sample
+(`figures: colour: base_name`); non-detects are drawn at `figures: nd_cq` (default 40)
+for display only. A name field with `group: false` (e.g. the plate `_p1`) is parsed
+and shown on hover but never splits a sample.
 
 To set up a new plate, copy an existing `params_*.yaml`, give it a new
 `analysis_name` and `output_dir`, and point `results_file` and `platemap_file`

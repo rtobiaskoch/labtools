@@ -10,7 +10,9 @@ summarise_replicates(wells, field_names = character())
 \item{wells}{Prepared wells tibble (see [check_run_qc()]); needs the grouping
 columns plus `cq`, `quantity` and `detected`.}
 
-\item{field_names}{Names of extra name-field columns (e.g. `"passage"`) to group by.}
+\item{field_names}{Names of extra name-field columns (e.g. `"dose"`) to group by. Pass
+`grouping_field_names(fields)` so fields with `group: false` (e.g. the plate) do not
+split a sample.}
 }
 \value{
 Ungrouped tibble with the grouping columns and `n_wells`, `n_detected`,

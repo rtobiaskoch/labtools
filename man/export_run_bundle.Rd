@@ -24,7 +24,8 @@ directory at the time of the call).}
 The absolute path of the zip written (equal to `zip_path` when that was absolute).
 }
 \description{
-The zip holds the figures (png + pdf), `wells.csv`, `replicate_summary.csv`,
+The zip holds the figures (png + pdf), the interactive `timecourse.html` and
+`overview.html` (see [save_qpcr_outputs()]), `wells.csv`, `replicate_summary.csv`,
 `qc.csv`, `run.yaml` (the config), `run_log.yaml` and `sessionInfo.txt`. Files are
 staged in a fresh temporary directory, never in the project tree.
 }

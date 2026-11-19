@@ -80,6 +80,67 @@ test_that("validate_qpcr_config checks input files and y_var", {
   expect_error(validate_qpcr_config(config), "y_var", class = "qpcr_config_error")
 })
 
+test_that("grouping_field_names keeps fields unless group is FALSE", {
+  fields <- list(
+    list(name = "plate", mode = "simple", pattern = "_p", group = FALSE),
+    list(name = "dose", mode = "simple", pattern = "_u"),
+    list(name = "rep", mode = "simple", pattern = "_r", group = TRUE)
+  )
+  expect_equal(grouping_field_names(fields), c("dose", "rep"))
+  expect_equal(grouping_field_names(list()), character())
+  expect_equal(grouping_field_names(NULL), character())
+})
+
+test_that("validate_qpcr_config checks `group` and refuses to colour by a non-grouping field", {
+  qp <- test_qpcr_settings("r2")
+  expect_invisible(validate_qpcr_config(list(qpcr = qp)))
+  bad_group <- qp; bad_group$fields[[1]]$group <- "no"
+  expect_error(validate_qpcr_config(list(qpcr = bad_group)), "group", class = "qpcr_config_error")
+  for (aesthetic in c("colour", "linetype", "facet")) {
+    bad_figures <- qp; bad_figures$figures[[aesthetic]] <- "plate"
+    expect_error(validate_qpcr_config(list(qpcr = bad_figures)), "plate", class = "qpcr_config_error")
+  }
+  # Colouring by a grouping field is fine.
+  ok <- qp; ok$fields[[1]]$group <- TRUE; ok$figures$colour <- "plate"
+  expect_invisible(validate_qpcr_config(list(qpcr = ok)))
+})
+
+test_that("validate_qpcr_config checks figures$nd_cq is a single positive number", {
+  qp <- test_qpcr_settings("r1")
+  qp$figures$nd_cq <- 40
+  expect_invisible(validate_qpcr_config(list(qpcr = qp)))
+  for (bad in list(0, -3, "40", c(40, 45), NA_real_)) {
+    qp$figures$nd_cq <- bad
+    expect_error(validate_qpcr_config(list(qpcr = qp)), "nd_cq", class = "qpcr_config_error")
+  }
+})
+
+test_that("analyse_qpcr_run summarises by grouping fields only (plate does not split samples)", {
+  qp <- test_qpcr_settings("r2")
+  a <- analyse_qpcr_run(qp$results_file, qp$platemap_file, qp)
+  expect_true("plate" %in% names(a$wells))
+  expect_false("plate" %in% names(a$summary))
+  expect_equal(nrow(dplyr::filter(a$summary, base_name == "CSU8660", timepoint_label == "d0")), 1)
+})
+
+test_that("make_qpcr_plots passes nd_cq to the timecourse", {
+  qp <- test_qpcr_settings("r2"); qp$figures$nd_cq <- 45
+  a <- analyse_qpcr_run(qp$results_file, qp$platemap_file, qp)
+  expect_match(make_qpcr_plots(a, qp)$timecourse$labels$caption, "plotted at Cq 45")
+  qp$figures$nd_cq <- NULL   # missing -> 40
+  expect_match(make_qpcr_plots(a, qp)$timecourse$labels$caption, "plotted at Cq 40")
+})
+
+test_that("the shipped default and R2 configs colour by sample and do not group by plate", {
+  defaults <- yaml::read_yaml(test_path("../../modules/quantstudio/config/default.yaml"))$qpcr
+  expect_equal(defaults$figures$colour, "base_name")
+  expect_equal(defaults$figures$nd_cq, 40)
+  r2 <- yaml::read_yaml(test_path("../../modules/quantstudio/config/params_iso-r2.yaml"))$qpcr
+  expect_equal(r2$figures$colour, "base_name")
+  expect_false(r2$fields[[1]]$group)
+  expect_equal(r2$fields[[1]]$name, "plate")
+})
+
 test_that("rules come from rules_preset when the config has none", {
   qp <- test_qpcr_settings("r1")
   qp$rules <- NULL

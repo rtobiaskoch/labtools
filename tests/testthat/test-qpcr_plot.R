@@ -9,31 +9,80 @@ x_labels <- function(p) ggplot2::ggplot_build(p)$layout$panel_params[[1]]$x$get_
 # All text labels used by every layer of a plot (used to find geom_text content).
 layer_labels <- function(p) unlist(lapply(seq_along(p$layers), function(i) ggplot2::layer_data(p, i)$label))
 
-test_that("timecourse puts S before d0 and ND in its own band", {
-  w <- prepared_wells("r2"); s <- summarise_replicates(w, "passage")
-  p <- plot_timecourse(w, s, "cq", colour = "passage")
+# The line layer's data (one row per sample x timepoint mean, with `mean_y` and `line_group`).
+line_layer_data <- function(p) {
+  is_line <- vapply(p$layers, function(l) inherits(l$geom, "GeomLine"), logical(1))
+  p$layers[[which(is_line)[[1]]]]$data
+}
+
+test_that("timecourse puts S before d0 and has no ND band or ND tick", {
+  w <- prepared_wells("r2"); s <- summarise_replicates(w)
+  p <- plot_timecourse(w, s, "cq", colour = "base_name")
   expect_s3_class(p, "ggplot")
-  expect_true("ND" %in% y_labels(p))
+  expect_false("ND" %in% y_labels(p))
+  expect_false("GeomRect" %in% vapply(p$layers, function(l) class(l$geom)[1], character(1)))
   expect_equal(x_labels(p)[1], "S")
   expect_error(plot_timecourse(w, s, "log10_quantity"), "no quantities")
 })
 
-test_that("timecourse shows the reference/day divider, ND band and hollow-point caption", {
+test_that("non-detect wells are plotted at nd_cq (default 40) and the means pass through", {
+  w <- prepared_wells("r2"); s <- summarise_replicates(w)
+  p <- plot_timecourse(w, s, "cq", colour = "base_name", reverse_cq_axis = FALSE)
+  # Layer 1 holds the individual wells; ND wells sit at 40 and detected wells at their Cq.
+  wells_drawn <- p$layers[[1]]$data
+  expect_true(any(!wells_drawn$detected))
+  expect_true(all(wells_drawn$y_plot[!wells_drawn$detected] == 40))
+  expect_equal(wells_drawn$y_plot[wells_drawn$detected], wells_drawn$cq[wells_drawn$detected])
+  # nd_cq is a parameter.
+  p_45 <- plot_timecourse(w, s, "cq", nd_cq = 45)
+  expect_true(all(p_45$layers[[1]]$data$y_plot[!p_45$layers[[1]]$data$detected] == 45))
+
+  # CSU5073 d0 is all non-detect (B7, B8): its mean is NA in the summary (data unchanged) but the
+  # line has a point at 40 there, in the SAME line group as the rest of that sample.
+  d0 <- dplyr::filter(s, base_name == "CSU5073", timepoint_label == "d0")
+  expect_true(all(is.na(d0$mean_cq)))
+  line_rows <- dplyr::filter(line_layer_data(p), base_name == "CSU5073")
+  expect_equal(line_rows$mean_y[line_rows$timepoint_label == "d0"], 40)
+  expect_length(unique(line_rows$line_group), dplyr::n_distinct(line_rows$target))
+  # Display only: the wells and summary are never touched (non-detects keep their NA / flag).
+  expect_identical(w, prepared_wells("r2"))
+  expect_identical(s, summarise_replicates(prepared_wells("r2")))
+})
+
+test_that("S is on the same line as the sample's days", {
+  w <- prepared_wells("r2"); s <- summarise_replicates(w)
+  p <- plot_timecourse(w, s, "cq", colour = "base_name")
+  line <- ggplot2::layer_data(p, which(vapply(p$layers, function(l) inherits(l$geom, "GeomLine"), logical(1))))
+  # one group spans S (x < 0) and day points (x >= 0) for CSU4964
+  groups_with_s_and_days <- line |> dplyr::group_by(group) |> dplyr::summarise(s = any(x < 0), d = any(x >= 0))
+  expect_true(any(groups_with_s_and_days$s & groups_with_s_and_days$d))
+  # Colour by sample: one colour per base_name, not one per plate.
+  expect_equal(nlevels(line_layer_data(p)$colour_value), dplyr::n_distinct(w$base_name[!is.na(w$timepoint_label)]))
+})
+
+test_that("timecourse shows the reference/day divider, ND caption and hollow-point caption", {
   w <- prepared_wells("r1"); s <- summarise_replicates(w)
   p <- plot_timecourse(w, s, "cq")
   geoms <- vapply(p$layers, function(l) class(l$geom)[1], character(1))
   expect_true("GeomVline" %in% geoms)
-  expect_true("GeomRect" %in% geoms)
   expect_match(p$labels$caption, "Hollow points: replicates disagree on detection")
+  expect_match(p$labels$caption, "Not detected: plotted at Cq 40")
+  expect_match(plot_timecourse(w, s, "cq", nd_cq = 45)$labels$caption, "plotted at Cq 45")
   # Divider sits halfway between S (-1.5) and d0 (0).
   vline_layer <- which(geoms == "GeomVline")[[1]]
   expect_equal(ggplot2::layer_data(p, vline_layer)$xintercept, -0.75)
 })
 
-test_that("timecourse log10_quantity works when quantities exist and puts ND below the data", {
+test_that("timecourse log10_quantity plots non-detects at the axis floor, with no ND band", {
   w <- prepared_wells("r1"); s <- summarise_replicates(w)
   p <- plot_timecourse(w, s, "log10_quantity", reverse_cq_axis = TRUE)
-  expect_true("ND" %in% y_labels(p))
+  expect_false("ND" %in% y_labels(p))
+  expect_match(p$labels$caption, "Not detected: plotted at the axis floor")
+  wells_drawn <- p$layers[[1]]$data
+  detected_values <- wells_drawn$y_plot[wells_drawn$detected]
+  floor_value <- floor(min(c(detected_values, s$mean_log10_quantity), na.rm = TRUE)) - 1
+  expect_true(any(!wells_drawn$detected))
+  expect_true(all(wells_drawn$y_plot[!wells_drawn$detected] == floor_value))
   expect_no_error(ggplot2::ggplot_build(p))
 })
 
@@ -72,13 +121,15 @@ test_that("plots render when every well is ND", {
   w <- dplyr::mutate(prepared_wells("r1"), cq = NA_real_, detected = FALSE)
   expect_silent(ggplot2::ggplot_build(plot_sample_overview(w)))
   expect_silent(ggplot2::ggplot_build(plot_timecourse(w, summarise_replicates(w), "cq")))
+  # Every mean is ND too: the lines are drawn at nd_cq.
+  expect_true(all(line_layer_data(plot_timecourse(w, summarise_replicates(w), "cq"))$mean_y == 40))
   expect_equal(nd_position(c(NA, NA)), 45)
 })
 
 test_that("plotting does not modify its inputs", {
-  w <- prepared_wells("r2"); s <- summarise_replicates(w, "passage")
+  w <- prepared_wells("r2"); s <- summarise_replicates(w)
   w_before <- w; s_before <- s
-  invisible(ggplot2::ggplot_build(plot_timecourse(w, s, "cq", colour = "passage")))
+  invisible(ggplot2::ggplot_build(plot_timecourse(w, s, "cq", colour = "base_name")))
   invisible(ggplot2::ggplot_build(plot_sample_overview(w)))
   expect_identical(w, w_before)
   expect_identical(s, s_before)

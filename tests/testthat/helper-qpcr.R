@@ -25,13 +25,15 @@ test_qpcr_settings <- function(run) {
     ignore_case = TRUE,
     timepoint = list(mode = "simple", pattern = "_d", reference_labels = list("_S" = "S")),
     fields = if (run == "r2") {
-      list(list(name = "passage", mode = "simple", pattern = "_p", type = "number"))
+      # "_p1" in these names is the PLATE: parsed and removed from base_name, but never used to
+      # split samples (group = FALSE).
+      list(list(name = "plate", mode = "simple", pattern = "_p", type = "number", group = FALSE))
     } else {
       list()
     },
     detection = list(require_amp = TRUE),
     standards = list(min_detected = 3),
-    figures = list(y_var = "cq", reverse_cq_axis = TRUE, colour = NULL, facet = "target",
+    figures = list(y_var = "cq", reverse_cq_axis = TRUE, colour = "base_name", facet = "target",
                    width = 8, height = 6, dpi = 72)
   )
 }

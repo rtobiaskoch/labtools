@@ -4,7 +4,14 @@
 \alias{save_qpcr_outputs}
 \title{Save plots and tables to a directory}
 \usage{
-save_qpcr_outputs(plots, tables, out_dir, figures)
+save_qpcr_outputs(
+  plots,
+  tables,
+  out_dir,
+  figures,
+  analysis = NULL,
+  qpcr = NULL
+)
 }
 \arguments{
 \item{plots}{Named list of ggplot objects.}
@@ -14,10 +21,20 @@ save_qpcr_outputs(plots, tables, out_dir, figures)
 \item{out_dir}{Directory to write into (created if missing).}
 
 \item{figures}{List with `width`, `height` (inches) and `dpi`, e.g. `config$qpcr$figures`.}
+
+\item{analysis}{`NULL`, or the list from [analyse_qpcr_run()] (the wells and summary the
+interactive figures are drawn from).}
+
+\item{qpcr}{`NULL`, or the `qpcr` block of the run config (its `figures` choose colour,
+facet, line type, y axis and non-detect position, as in [make_qpcr_plots()]).}
 }
 \value{
 Character vector of the paths written.
 }
 \description{
 Writes `<name>.png` and `<name>.pdf` for each plot and `<name>.csv` for each table.
+When `analysis` and `qpcr` are both given it also writes the interactive figures
+`timecourse.html` and `overview.html` (plotly, self-contained: one file each, no side
+folder, so they can be e-mailed). A run whose sample names carry no timepoint gets no
+`timecourse.html`.
 }

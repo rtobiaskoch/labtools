@@ -1,7 +1,7 @@
 # qpcr_mod_names.R -- the "Name fields" tab of the qPCR app.
 #
 # One purpose: let a lab member describe what is hidden in the sample names (the timepoint
-# such as "_d2", reference labels such as "_S" = stock, and extra fields such as passage
+# such as "_d2", reference labels such as "_S" = stock, and extra fields such as the plate
 # "_p1") and check the result in a live preview table. Parsing itself is
 # parse_name_fields() (R/qpcr_names.R); this file edits the settings and shows the outcome.
 # The module returns the last VALID settings, in the same shape as the run.yaml
@@ -22,8 +22,10 @@ qpcr_names_fallback <- list(
 
 # Starting values for the new-row buttons: valid, and a pattern no real name should match.
 new_reference_row <- function() tibble::tibble(key = "_new", label = "new")
+# `group` is kept as text ("TRUE"/"FALSE") like every other cell of the editable table
+# (apply_cell_edit() writes text); table_to_fields() turns it back into TRUE/FALSE.
 new_field_row <- function() {
-  tibble::tibble(name = "new_field", mode = "simple", pattern = "_new", type = "number")
+  tibble::tibble(name = "new_field", mode = "simple", pattern = "_new", type = "number", group = "TRUE")
 }
 
 # Fill any missing part of the initial settings from the fallback.
@@ -47,28 +49,34 @@ table_to_references <- function(table) {
   as.list(rlang::set_names(table$label, table$key))
 }
 
-# Fields (a list of maps) as a table with columns name, mode, pattern, type, and back.
+# Fields (a list of maps) as a table with columns name, mode, pattern, type, group, and back.
+# `group` is TRUE when a field splits samples (the default) and FALSE for a field such as
+# the plate that is only parsed and shown. In the table it is text, so an edit cannot turn
+# the column into a different type.
 fields_to_table <- function(fields) {
   purrr::map(fields, function(field) {
     tibble::tibble(
       name = as.character(field$name %||% ""), mode = as.character(field$mode %||% "simple"),
-      pattern = as.character(field$pattern %||% ""), type = as.character(field$type %||% "number")
+      pattern = as.character(field$pattern %||% ""), type = as.character(field$type %||% "number"),
+      group = as.character(field$group %||% TRUE)
     )
   }) |>
     purrr::list_rbind() |>
-    dplyr::bind_rows(tibble::tibble(name = character(), mode = character(),
-                                    pattern = character(), type = character()))
+    dplyr::bind_rows(tibble::tibble(name = character(), mode = character(), pattern = character(),
+                                    type = character(), group = character()))
 }
 table_to_fields <- function(table) {
-  purrr::pmap(table, function(name, mode, pattern, type) {
-    list(name = name, mode = mode, pattern = pattern, type = type)
+  purrr::pmap(table, function(name, mode, pattern, type, group) {
+    # "TRUE"/"true"/"FALSE"/"false" -> logical; anything else -> NA, which
+    # describe_name_problems() reports.
+    list(name = name, mode = mode, pattern = pattern, type = type, group = as.logical(group))
   })
 }
 
 # Everything wrong with the name settings, as plain sentences (character(0) when fine).
 # Patterns are checked with build_token_regex(), the builder parse_name_fields() itself
 # uses, so "fine here" means "parses". `timepoint` is list(mode, pattern, reference_labels),
-# `fields` a list of list(name, mode, pattern, type).
+# `fields` a list of list(name, mode, pattern, type, group).
 describe_name_problems <- function(timepoint, fields, ignore_case = TRUE) {
   # The message of the name error a pattern raises, or NULL when the pattern is fine.
   pattern_problem <- function(mode, pattern, type = "number") {
@@ -106,6 +114,9 @@ describe_name_problems <- function(timepoint, fields, ignore_case = TRUE) {
       paste0("'", field_name, "' is already a column of the wells or summary table. Choose another name.")
     } else if (field_name %in% field_names[seq_len(i - 1)]) {
       paste0("the name '", field_name, "' is already used by an earlier field.")
+    } else if (!is.null(field$group) &&
+               !(is.logical(field$group) && length(field$group) == 1 && !is.na(field$group))) {
+      "the Group column must be TRUE (splits samples) or FALSE (shown only, e.g. the plate)."
     } else {
       pattern_problem(field$mode, field$pattern, field$type %||% "number")
     }
@@ -165,14 +176,16 @@ mod_names_ui <- function(id) {
         shiny::actionButton(ns("add_reference"), "Add label"),
         shiny::actionButton(ns("remove_reference"), "Remove selected")
       ),
-      shiny::h6(class = "mt-3", "Extra name fields (e.g. passage from _p1)"),
+      shiny::h6(class = "mt-3", "Extra name fields (e.g. plate from _p1)"),
       DT::DTOutput(ns("fields_table")),
       shiny::div(
         class = "d-flex gap-2 mt-2",
         shiny::actionButton(ns("add_field"), "Add field"),
         shiny::actionButton(ns("remove_field"), "Remove selected")
       ),
-      shiny::helpText("Field mode: simple or regex. Type: number or text."),
+      shiny::helpText("Field mode: simple or regex. Type: number or text. Group: TRUE if samples that ",
+                      "differ in this field are different samples (a separate line); FALSE for a field such as ",
+                      "the plate, which is only shown on hover."),
       shiny::uiOutput(ns("name_problems"))
     ),
     bslib::card(
@@ -275,7 +288,7 @@ mod_names_server <- function(id, wells_classified, initial, ignore_case = shiny:
     })
     output$fields_table <- DT::renderDT({
       initial_settings()
-      draw_table(fields_table, c("Field name", "Mode", "Pattern", "Type"))
+      draw_table(fields_table, c("Field name", "Mode", "Pattern", "Type", "Group"))
     })
     reference_proxy <- DT::dataTableProxy("reference_table", session = session)
     fields_proxy <- DT::dataTableProxy("fields_table", session = session)

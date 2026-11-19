@@ -20,9 +20,11 @@ qpcr:
   # Detected standard wells needed per target before copy numbers are shown.
   standards: {min_detected: 3}
   # y_var: cq | log10_quantity (log10 copies only when every plotted target has a valid
-  # standard curve). colour / linetype: a column name (e.g. passage) or ~ for none.
-  figures: {y_var: cq, reverse_cq_axis: true, colour: ~, linetype: ~, facet: target,
-            width: 8, height: 6, dpi: 300}
+  # standard curve). colour / linetype: a column name (base_name = one colour per sample,
+  # or a name field with group: true) or ~ for none. nd_cq: the Cq at which non-detects are
+  # DRAWN on the timecourse (display only; the data keep NA).
+  figures: {y_var: cq, reverse_cq_axis: true, colour: base_name, linetype: ~, facet: target,
+            nd_cq: 40, width: 8, height: 6, dpi: 300}
   # Used when the run config has no `rules:` (path relative to the project root, or to
   # the installed package's inst/ folder).
   rules_preset: "inst/presets/qpcr_rules_default.yaml"

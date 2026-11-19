@@ -81,7 +81,7 @@ quantstudio_targets <- function() {
     targets::tar_target(
       quantstudio_summary,
       summarise_replicates(quantstudio_parsed,
-                           field_names = purrr::map_chr(quantstudio_config$qpcr$fields, "name"))
+                           field_names = grouping_field_names(quantstudio_config$qpcr$fields))
     ),
     # The same list analyse_qpcr_run() returns, so make_qpcr_plots() can be reused.
     targets::tar_target(
@@ -97,7 +97,7 @@ quantstudio_targets <- function() {
     targets::tar_target(quantstudio_plot_overview, quantstudio_plots$overview),
     targets::tar_target(quantstudio_plot_stdcurve, quantstudio_plots$standard_curve),
 
-    # ---- outputs (png + pdf per figure, csv per table) and the run log ----
+    # ---- outputs (png + pdf per figure, csv per table, interactive html) and the run log ----
     targets::tar_target(
       quantstudio_outputs,
       save_qpcr_outputs(
@@ -107,7 +107,10 @@ quantstudio_targets <- function() {
         tables = list(wells = quantstudio_parsed, replicate_summary = quantstudio_summary,
                       qc = quantstudio_qc),
         out_dir = quantstudio_config$output_dir,
-        figures = quantstudio_config$qpcr$figures
+        figures = quantstudio_config$qpcr$figures,
+        # With these the timecourse.html and overview.html (plotly) are written too.
+        analysis = quantstudio_analysis,
+        qpcr = quantstudio_config$qpcr
       ),
       format = "file"
     ),

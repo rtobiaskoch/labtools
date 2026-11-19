@@ -154,6 +154,11 @@ check_one_field <- function(field, i, ignore_case) {
       "Choose another name."
     ))
   }
+  # `group` is optional (default TRUE); when given it must be exactly TRUE or FALSE.
+  if (!is.null(field$group) &&
+      !(is.logical(field$group) && length(field$group) == 1 && !is.na(field$group))) {
+    abort_config(paste0(key, "$group"), "must be TRUE or FALSE.")
+  }
   check_name_pattern(paste0(key, "$pattern"), field$mode, field$pattern,
                      type = field$type %||% "number", ignore_case = ignore_case)
 }
@@ -181,6 +186,24 @@ plot_no_timepoints <- function() {
 
 # ---- exported functions -------------------------------------------------------------
 
+#' Names of the name fields that split samples into groups
+#'
+#' A name field may carry `group: false` (e.g. the plate in `CSU4964_p1_d2`): it is parsed
+#' and removed from `base_name`, and stays a column of the wells, but it must never split
+#' replicates, plot lines or plot aesthetics. This is the ONE place that decides which
+#' fields do; pass the result to [summarise_replicates()].
+#'
+#' @param fields List of field maps (`name`, `mode`, `pattern`, `type`, optional `group`),
+#'   or `NULL`.
+#' @return Character vector of the names of fields whose `group` is not `FALSE`
+#'   (`character(0)` when there are none).
+#' @export
+grouping_field_names <- function(fields) {
+  # `group` missing (NULL) counts as TRUE; only an explicit FALSE opts a field out.
+  grouping <- purrr::keep(fields %||% list(), function(field) !isFALSE(field$group))
+  purrr::map_chr(grouping, "name")
+}
+
 #' Validate the qPCR block of a run config
 #'
 #' Checks, in order: the results and platemap files exist; every rule (from
@@ -188,7 +211,9 @@ plot_no_timepoints <- function() {
 #' `pattern`, `sample_type` and `role`, with an allowed `match_type` and `role`; the
 #' timepoint and each name field have a usable pattern (in regex mode, exactly one
 #' capture group); field names are unique and do not clash with columns the analysis
-#' already creates; and `figures$y_var` is `"cq"` or `"log10_quantity"`.
+#' already creates; a field's `group`, when given, is `TRUE` or `FALSE`; `figures$y_var`
+#' is `"cq"` or `"log10_quantity"`; `figures$nd_cq`, when given, is a single positive
+#' number; and `figures$colour`, `linetype` and `facet` do not name a `group: false` field.
 #'
 #' @param config Named list, the run config (e.g. from [load_config()]).
 #' @return `config`, invisibly. Otherwise an error of class `qpcr_config_error` whose
@@ -238,6 +263,22 @@ validate_qpcr_config <- function(config) {
     abort_config("qpcr$figures$y_var", paste0(
       "'", y_var %||% "", "' is not allowed. Use one of: ", paste(qpcr_y_vars, collapse = ", "), "."
     ))
+  }
+  # Cq at which non-detects are drawn on the timecourse (optional; default 40).
+  nd_cq <- qpcr$figures$nd_cq
+  if (!is.null(nd_cq) && !(is.numeric(nd_cq) && length(nd_cq) == 1 && !is.na(nd_cq) && nd_cq > 0)) {
+    abort_config("qpcr$figures$nd_cq", "must be a single positive number (the Cq non-detects are drawn at).")
+  }
+  # A field with `group: false` is not used for grouping, so it cannot drive an aesthetic.
+  ungrouped_fields <- setdiff(field_names, grouping_field_names(fields))
+  for (aesthetic in c("colour", "linetype", "facet")) {
+    chosen <- qpcr$figures[[aesthetic]]
+    if (!is.null(chosen) && chosen %in% ungrouped_fields) {
+      abort_config(paste0("qpcr$figures$", aesthetic), paste0(
+        "'", chosen, "' is a field with `group: false`, so it cannot be used for ", aesthetic,
+        ". Set `group: true` on that field or choose another column."
+      ))
+    }
   }
 
   invisible(config)
@@ -318,6 +359,7 @@ classify_and_parse_wells <- function(wells, qpcr) {
 #' @param platemap_path Path to the 8 x 12 platemap CSV.
 #' @param qpcr The `qpcr` block of a run config (uses `rules`/`rules_preset`,
 #'   `ignore_case`, `timepoint`, `fields`, `detection$require_amp`, `standards$min_detected`).
+#'   Replicates are grouped by the fields that [grouping_field_names()] returns.
 #' @return Named list: `wells`, `qc`, `curve_status`, `summary`.
 #' @export
 analyse_qpcr_run <- function(results_path, platemap_path, qpcr) {
@@ -336,7 +378,8 @@ analyse_qpcr_run <- function(results_path, platemap_path, qpcr) {
     wells = wells,
     qc = check_run_qc(wells),
     curve_status = assess_standard_curve(wells, min_detected = qpcr$standards$min_detected),
-    summary = summarise_replicates(wells, field_names = purrr::map_chr(fields, "name"))
+    # Only grouping fields split samples; `group: false` fields (e.g. plate) stay wells columns.
+    summary = summarise_replicates(wells, field_names = grouping_field_names(fields))
   )
 }
 
@@ -350,7 +393,7 @@ analyse_qpcr_run <- function(results_path, platemap_path, qpcr) {
 #'
 #' @param analysis List from [analyse_qpcr_run()].
 #' @param qpcr The `qpcr` block of a run config (uses `figures`: `y_var`, `colour`,
-#'   `linetype`, `facet`, `reverse_cq_axis`).
+#'   `linetype`, `facet`, `reverse_cq_axis`, `nd_cq`).
 #' @return Named list of ggplot objects: `timecourse`, `overview`, `standard_curve`.
 #' @export
 make_qpcr_plots <- function(analysis, qpcr) {
@@ -373,7 +416,7 @@ make_qpcr_plots <- function(analysis, qpcr) {
   timecourse <- if (has_timepoints) {
     plot_timecourse(wells, analysis$summary, y_var = y_var,
                     colour = figures$colour, facet = figures$facet, linetype = figures$linetype,
-                    reverse_cq_axis = figures$reverse_cq_axis)
+                    reverse_cq_axis = figures$reverse_cq_axis, nd_cq = figures$nd_cq %||% 40)
   } else {
     plot_no_timepoints()
   }

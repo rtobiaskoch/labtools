@@ -19,5 +19,7 @@ Checks, in order: the results and platemap files exist; every rule (from
 `pattern`, `sample_type` and `role`, with an allowed `match_type` and `role`; the
 timepoint and each name field have a usable pattern (in regex mode, exactly one
 capture group); field names are unique and do not clash with columns the analysis
-already creates; and `figures$y_var` is `"cq"` or `"log10_quantity"`.
+already creates; a field's `group`, when given, is `TRUE` or `FALSE`; `figures$y_var`
+is `"cq"` or `"log10_quantity"`; `figures$nd_cq`, when given, is a single positive
+number; and `figures$colour`, `linetype` and `facet` do not name a `group: false` field.
 }

@@ -10,7 +10,7 @@ make_qpcr_plots(analysis, qpcr)
 \item{analysis}{List from [analyse_qpcr_run()].}
 
 \item{qpcr}{The `qpcr` block of a run config (uses `figures`: `y_var`, `colour`,
-`linetype`, `facet`, `reverse_cq_axis`).}
+`linetype`, `facet`, `reverse_cq_axis`, `nd_cq`).}
 }
 \value{
 Named list of ggplot objects: `timecourse`, `overview`, `standard_curve`.

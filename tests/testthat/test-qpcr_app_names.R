@@ -20,14 +20,15 @@ test_that("names module returns config-shaped settings", {
 test_that("names module is seeded from initial settings", {
   initial <- shiny::reactive(list(
     timepoint = list(mode = "simple", pattern = "-day", reference_labels = list("_stock" = "Stock")),
-    fields = list(list(name = "passage", mode = "simple", pattern = "_p", type = "number"))
+    fields = list(list(name = "plate", mode = "simple", pattern = "_p", type = "number", group = FALSE))
   ))
   shiny::testServer(mod_names_server, args = list(
     wells_classified = shiny::reactive(prepared_wells("r2")), initial = initial
   ), {
     expect_equal(session$returned()$timepoint$pattern, "-day")
     expect_equal(session$returned()$timepoint$reference_labels, list("_stock" = "Stock"))
-    expect_equal(session$returned()$fields[[1]]$name, "passage")
+    expect_equal(session$returned()$fields[[1]]$name, "plate")
+    expect_false(session$returned()$fields[[1]]$group)
   })
 })
 
@@ -36,15 +37,22 @@ test_that("fields and reference labels can be added, edited and removed", {
     wells_classified = shiny::reactive(prepared_wells("r2")),
     initial = shiny::reactive(NULL)
   ), {
-    # Add a field, then name it "passage" with pattern "_p" (0-based cols: 0 name, 2 pattern).
+    # Add a field, then name it "plate" with pattern "_p" (0-based cols: 0 name, 2 pattern,
+    # 4 group). New fields group by default (group = TRUE).
     session$setInputs(add_field = 1)
     expect_length(session$returned()$fields, 1)
-    session$setInputs(fields_table_cell_edit = data.frame(row = 1, col = 0, value = "passage"))
+    expect_true(session$returned()$fields[[1]]$group)
+    session$setInputs(fields_table_cell_edit = data.frame(row = 1, col = 0, value = "plate"))
     session$setInputs(fields_table_cell_edit = data.frame(row = 1, col = 2, value = "_p"))
-    expect_equal(session$returned()$fields[[1]][c("name", "pattern", "mode", "type")],
-                 list(name = "passage", pattern = "_p", mode = "simple", type = "number"))
-    # The preview now has the passage column with values 1 and 2.
-    expect_setequal(unique(na.omit(names_preview()$passage)), c(1, 2))
+    session$setInputs(fields_table_cell_edit = data.frame(row = 1, col = 4, value = "FALSE"))
+    expect_equal(session$returned()$fields[[1]][c("name", "pattern", "mode", "type", "group")],
+                 list(name = "plate", pattern = "_p", mode = "simple", type = "number", group = FALSE))
+    # The preview now has the plate column with values 1 and 2.
+    expect_setequal(unique(na.omit(names_preview()$plate)), c(1, 2))
+    # Typing something that is not TRUE/FALSE keeps the last valid settings and says why.
+    session$setInputs(fields_table_cell_edit = data.frame(row = 1, col = 4, value = "maybe"))
+    expect_false(session$returned()$fields[[1]]$group)
+    expect_match(output$name_problems$html, "Group column")
 
     session$setInputs(fields_table_rows_selected = 1, remove_field = 1)
     expect_length(session$returned()$fields, 0)
@@ -86,10 +94,12 @@ test_that("field names that clash with analysis columns or repeat are flagged", 
       list(name = "passage", mode = "simple", pattern = "_p", type = "number"),
       list(name = "passage", mode = "simple", pattern = "_q", type = "number"),
       list(name = "", mode = "simple", pattern = "_z", type = "number"),
-      list(name = "kind", mode = "simple", pattern = "_k", type = "blob")
+      list(name = "kind", mode = "simple", pattern = "_k", type = "blob"),
+      list(name = "plate", mode = "simple", pattern = "_q", type = "number", group = NA)
     ),
     ignore_case = TRUE
   )
+  expect_match(problems, "Field 6.*Group", all = FALSE)
   expect_match(problems, "Field 1.*'cq'", all = FALSE)
   expect_match(problems, "Field 3.*already used", all = FALSE)
   expect_match(problems, "Field 4.*name", all = FALSE)
@@ -106,13 +116,13 @@ test_that("the preview shows base name, timepoint and fields, flagging empty/unp
   wells <- tibble::tibble(sample_name = c("CSU1_p1_d2", "_p2_d6", "CSU2_S", "CSU3", NA, "CSU1_p1_d2"))
   settings <- list(
     timepoint = list(mode = "simple", pattern = "_d", reference_labels = list("_S" = "S")),
-    fields = list(list(name = "passage", mode = "simple", pattern = "_p", type = "number"))
+    fields = list(list(name = "plate", mode = "simple", pattern = "_p", type = "number", group = FALSE))
   )
   preview <- build_names_preview(wells, settings$timepoint, settings$fields, TRUE)
   expect_equal(preview$sample_name, c("CSU1_p1_d2", "_p2_d6", "CSU2_S", "CSU3"))   # distinct, no blanks
   expect_equal(preview$base_name, c("CSU1", "", "CSU2", "CSU3"))
   expect_equal(preview$timepoint_label, c("d2", "d6", "S", NA))
-  expect_equal(preview$passage, c(1, 2, NA, NA))
+  expect_equal(preview$plate, c(1, 2, NA, NA))
 
   shown <- format_names_preview(preview)
   expect_equal(shown$base_name[2], qpcr_empty_base_label)
@@ -143,13 +153,14 @@ test_that("R2 scenario: unmatched wells block the Figures tab until a rule cover
     expect_true(classification_ok())
     expect_match(output$figures_gate$html, "ready", ignore.case = TRUE)
 
-    # Add the passage field -> the parsed wells (and the preview) have passage 1 and 2.
+    # Add the plate field -> the parsed wells (and the preview) have plate 1 and 2.
     session$setInputs(`names-add_field` = 1)
-    session$setInputs(`names-fields_table_cell_edit` = data.frame(row = 1, col = 0, value = "passage"))
+    session$setInputs(`names-fields_table_cell_edit` = data.frame(row = 1, col = 0, value = "plate"))
     session$setInputs(`names-fields_table_cell_edit` = data.frame(row = 1, col = 2, value = "_p"))
-    expect_setequal(unique(na.omit(wells_parsed()$passage)), c(1, 2))
+    session$setInputs(`names-fields_table_cell_edit` = data.frame(row = 1, col = 4, value = "FALSE"))
+    expect_setequal(unique(na.omit(wells_parsed()$plate)), c(1, 2))
     expect_setequal(unique(na.omit(build_names_preview(
-      wells_classified(), settings_names()$timepoint, settings_names()$fields, TRUE)$passage)), c(1, 2))
+      wells_classified(), settings_names()$timepoint, settings_names()$fields, TRUE)$plate)), c(1, 2))
   })
 })
 

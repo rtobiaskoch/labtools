@@ -87,14 +87,22 @@ write_run_config <- function(config, path) {
 #' Save plots and tables to a directory
 #'
 #' Writes `<name>.png` and `<name>.pdf` for each plot and `<name>.csv` for each table.
+#' When `analysis` and `qpcr` are both given it also writes the interactive figures
+#' `timecourse.html` and `overview.html` (plotly, self-contained: one file each, no side
+#' folder, so they can be e-mailed). A run whose sample names carry no timepoint gets no
+#' `timecourse.html`.
 #'
 #' @param plots Named list of ggplot objects.
 #' @param tables Named list of data frames.
 #' @param out_dir Directory to write into (created if missing).
 #' @param figures List with `width`, `height` (inches) and `dpi`, e.g. `config$qpcr$figures`.
+#' @param analysis `NULL`, or the list from [analyse_qpcr_run()] (the wells and summary the
+#'   interactive figures are drawn from).
+#' @param qpcr `NULL`, or the `qpcr` block of the run config (its `figures` choose colour,
+#'   facet, line type, y axis and non-detect position, as in [make_qpcr_plots()]).
 #' @return Character vector of the paths written.
 #' @export
-save_qpcr_outputs <- function(plots, tables, out_dir, figures) {
+save_qpcr_outputs <- function(plots, tables, out_dir, figures, analysis = NULL, qpcr = NULL) {
   dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
   # Save one plot as png and pdf. The default pdf device is used (it does not warn on the
@@ -116,12 +124,61 @@ save_qpcr_outputs <- function(plots, tables, out_dir, figures) {
 
   plot_paths <- purrr::imap(plots, save_one_plot)
   table_paths <- purrr::imap_chr(tables, save_one_table)
-  c(unlist(plot_paths, use.names = FALSE), unname(table_paths))
+  html_paths <- if (!is.null(analysis) && !is.null(qpcr)) {
+    save_interactive_outputs(analysis, qpcr, out_dir)
+  } else {
+    character()
+  }
+  c(unlist(plot_paths, use.names = FALSE), unname(table_paths), html_paths)
+}
+
+# Write timecourse.html and overview.html into `out_dir` and return their paths.
+# `analysis` is the list from analyse_qpcr_run(), `qpcr` the run's qpcr block. The timecourse
+# is skipped when no well has a timepoint (nothing to draw; the png shows a placeholder).
+# The y axis follows make_qpcr_plots() (copies only when every plotted target has them).
+save_interactive_outputs <- function(analysis, qpcr, out_dir) {
+  figures <- qpcr$figures
+  wells <- analysis$wells
+  widgets <- list()
+
+  if (!all(is.na(wells$timepoint_label))) {
+    # Same y-axis rule as make_qpcr_plots(), without repeating its message.
+    y_var <- figures$y_var
+    if (identical(y_var, "log10_quantity") && !copies_available_for_plot(wells, analysis$curve_status)) {
+      y_var <- "cq"
+    }
+    widgets$timecourse <- plot_timecourse_interactive(
+      wells, analysis$summary, y_var = y_var, colour = figures$colour, facet = figures$facet,
+      linetype = figures$linetype, reverse_cq_axis = figures$reverse_cq_axis,
+      nd_cq = figures$nd_cq %||% 40
+    )
+  }
+  widgets$overview <- plot_overview_interactive(wells, reverse_cq_axis = figures$reverse_cq_axis)
+
+  purrr::imap_chr(widgets, function(widget, name) {
+    html_path <- file.path(out_dir, paste0(name, ".html"))
+    save_self_contained_widget(widget, html_path)
+  })
+}
+
+# Save a widget as ONE html file (all javascript inlined) and return its path.
+# htmlwidgets::saveWidget() writes the widget's dependencies to a `<name>_files` folder next
+# to the file while it builds the page (and may leave it there). To leave nothing beside the
+# result, the widget is built in a temporary folder and only the finished html is copied.
+save_self_contained_widget <- function(widget, html_path) {
+  staging_dir <- tempfile("widget_")
+  dir.create(staging_dir)
+  on.exit(unlink(staging_dir, recursive = TRUE), add = TRUE)
+  staged_path <- file.path(staging_dir, basename(html_path))
+  htmlwidgets::saveWidget(widget, staged_path, selfcontained = TRUE)
+  file.copy(staged_path, html_path, overwrite = TRUE)
+  html_path
 }
 
 #' Export a run as a zip bundle
 #'
-#' The zip holds the figures (png + pdf), `wells.csv`, `replicate_summary.csv`,
+#' The zip holds the figures (png + pdf), the interactive `timecourse.html` and
+#' `overview.html` (see [save_qpcr_outputs()]), `wells.csv`, `replicate_summary.csv`,
 #' `qc.csv`, `run.yaml` (the config), `run_log.yaml` and `sessionInfo.txt`. Files are
 #' staged in a fresh temporary directory, never in the project tree.
 #'
@@ -144,7 +201,8 @@ export_run_bundle <- function(analysis, plots, config, input_paths, qs_metadata,
     replicate_summary = analysis$summary,
     qc = analysis$qc
   )
-  output_paths <- save_qpcr_outputs(plots, tables, staging_dir, config$qpcr$figures)
+  output_paths <- save_qpcr_outputs(plots, tables, staging_dir, config$qpcr$figures,
+                                    analysis = analysis, qpcr = config$qpcr)
 
   config_path <- write_run_config(config, file.path(staging_dir, "run.yaml"))
 

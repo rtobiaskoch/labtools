@@ -11,35 +11,46 @@ plot_timecourse(
   colour = NULL,
   facet = "target",
   linetype = NULL,
-  reverse_cq_axis = TRUE
+  reverse_cq_axis = TRUE,
+  nd_cq = 40
 )
 }
 \arguments{
 \item{wells}{Prepared wells tibble (see [check_run_qc()]).}
 
 \item{summary}{Output of [summarise_replicates()]; include every name field you want
-to use for `colour`, `linetype` or `facet` in its `field_names`.}
+to use for `colour`, `linetype` or `facet` in its `field_names` (see
+[grouping_field_names()]). The lines are drawn per target x sample x those fields.}
 
 \item{y_var}{`"cq"` or `"log10_quantity"`. The latter needs quantities in `wells`.}
 
-\item{colour, linetype}{`NULL` or the name of a column (e.g. `"passage"`, `"base_name"`)
-to map to colour / line type. Numbers are treated as categories.}
+\item{colour, linetype}{`NULL` or the name of a column (e.g. `"base_name"` to colour by
+sample) to map to colour / line type. Numbers are treated as categories.}
 
 \item{facet}{`NULL` or the name of a column to split panels by (default `"target"`).}
 
 \item{reverse_cq_axis}{Reverse the Cq axis so low Cq (more template) is higher.
 Ignored for `"log10_quantity"`, which also leaves out STANDARD wells (their quantity is
 the amount loaded, not a result).}
+
+\item{nd_cq}{Cq at which non-detects are drawn (default 40). Ignored for
+`"log10_quantity"`.}
 }
 \value{
 A ggplot object.
 }
 \description{
-One point per well (detected wells at their Cq or log10 copies, non-detects in a grey
-"ND" band), a larger point for each replicate mean and lines joining the means of one
-sample across timepoints. Only wells with a timepoint are shown. Reference timepoints
-(such as "S", the stock) sit before day 0, separated by a dashed line. A mean where
-replicates disagree on detection is drawn as a hollow point. Lines join detected
-means directly; a timepoint where the sample was entirely ND is skipped, not bridged
-by a drop to the ND band.
+One point per well, a larger point for each replicate mean and lines joining the
+means of one sample across timepoints. Only wells with a timepoint are shown. The
+stock (`S`) and the day points of a sample share one line and one colour. Reference
+timepoints (such as "S", the stock) sit before day 0, separated by a dashed line. A
+mean where replicates disagree on detection is drawn as a hollow point.
+}
+\details{
+Non-detects are drawn, for display only, at Cq `nd_cq` (default 40) with no separate
+band, and a sample's line passes through them: the line value of a sample at a
+timepoint is the mean Cq of its detected wells, or `nd_cq` when none was detected. With
+`y_var = "log10_quantity"` non-detects are drawn at the axis floor (one unit below the
+smallest measured log10 copies, or 0 when nothing was measured) instead. The data
+(`wells$cq`, `summary$mean_cq`) are not changed: non-detects stay `NA`.
 }
