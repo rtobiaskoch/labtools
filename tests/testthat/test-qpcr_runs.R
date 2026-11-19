@@ -20,10 +20,56 @@ test_that("two runs writing to one output_dir is an error", {
   expect_error(check_unique_output_dirs(cfgs), "iso_r1.*iso_r2", class = "qpcr_config_error")
 })
 
+# A temporary config folder for the quantstudio_targets() tests, so they do not depend on
+# the live modules/quantstudio/config/ folder: a copy of the shipped default.yaml plus one
+# minimal params_<id>.yaml per element of `output_dirs` (names = file ids, e.g. "a-1"),
+# pointing at the r1 test fixtures. The folder is deleted when the calling test ends.
+local_run_config_dir <- function(output_dirs, env = parent.frame()) {
+  d <- withr::local_tempdir(.local_envir = env)
+  file.copy(test_path("../../modules/quantstudio/config/default.yaml"), d)
+  purrr::iwalk(output_dirs, function(out_dir, id) {
+    yaml::write_yaml(list(analysis_name = id, output_dir = out_dir,
+                          qpcr = list(results_file = qpcr_fixture("r1_stdcurve.xls"),
+                                      platemap_file = qpcr_fixture("r1_platemap.csv"))),
+                     file.path(d, paste0("params_", id, ".yaml")))
+  })
+  d
+}
+
+# Target names of a list of targets.
+target_names <- function(tl) vapply(tl, function(t) t$settings$name, character(1))
+
 test_that("each run gets its own suffixed targets", {
   source(test_path("../../modules/quantstudio/_targets.R"), local = TRUE)
+  d <- local_run_config_dir(c("a-1" = "out/a", "b" = "out/b"))
+  tl <- quantstudio_targets(d)
+  nm <- target_names(tl)
+  expect_true(all(c("quantstudio_defaults_file", "quantstudio_summary_a_1", "quantstudio_summary_b") %in% nm))
+  a1 <- tl[[which(nm == "quantstudio_summary_a_1")]]
+  expect_true("quantstudio_parsed_a_1" %in% a1$deps)
+  expect_false(any(grepl("_b$", a1$deps)))   # no cross-run dependencies
+})
+
+test_that("two params files sharing an output_dir stop the pipeline definition", {
+  source(test_path("../../modules/quantstudio/_targets.R"), local = TRUE)
+  # Trailing "/" differs but it is the same folder.
+  d <- local_run_config_dir(c("iso-r1" = "out/x/", "iso-r2" = "out/x"))
+  expect_error(quantstudio_targets(d), "iso_r1.*iso_r2", class = "qpcr_config_error")
+})
+
+test_that("a failing plate does not stop the other plates", {
+  source(test_path("../../modules/quantstudio/_targets.R"), local = TRUE)
+  tl <- quantstudio_targets(local_run_config_dir(c("a" = "out/a", "b" = "out/b")))
+  nm <- target_names(tl)
+  per_run <- tl[grepl("_(a|b)$", nm)]
+  expect_length(per_run, 2 * 23)
+  expect_true(all(vapply(per_run, function(t) t$settings$error, character(1)) == "continue"))
+})
+
+test_that("the shipped config folder builds three suffixed copies of each step", {
+  source(test_path("../../modules/quantstudio/_targets.R"), local = TRUE)
   tl <- quantstudio_targets(test_path("../../modules/quantstudio/config"))
-  nm <- vapply(tl, function(t) t$settings$name, character(1))
+  nm <- target_names(tl)
   expect_true(all(c("quantstudio_summary_iso_r1", "quantstudio_summary_iso_r2",
                     "quantstudio_summary_surv_w26") %in% nm))
   r1 <- tl[[which(nm == "quantstudio_summary_iso_r1")]]

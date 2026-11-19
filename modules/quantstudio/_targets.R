@@ -25,37 +25,43 @@
 # bquote(f(.(as.symbol("quantstudio_config_iso_r1")))) becomes the call
 # f(quantstudio_config_iso_r1) -- exactly what tar_target() would have captured.
 
-# All targets of the module: the shared defaults file, every run's branch, and one check
-# that no two runs write to the same output folder.
+# All targets of the module: the shared defaults file and every run's branch. Errors (before
+# any target exists) when two runs share an output_dir.
 # config_dir: folder holding default.yaml and the params_<runid>.yaml files.
 quantstudio_targets <- function(config_dir = "modules/quantstudio/config") {
   # One row per params file: run_id (target-name suffix) and config_path.
   runs <- discover_qpcr_runs(config_dir)
+  defaults_path <- file.path(config_dir, "default.yaml")
+
+  # Two plates writing to one output_dir would overwrite each other's files. Check it here,
+  # while the pipeline is being defined, so tar_make() stops before ANY target runs (also
+  # for tar_make(names = ...) on one plate) and no target depends on every run's config.
+  # Each params file is only merged over default.yaml to get its output_dir (the full
+  # validation is the per-run config target). A file that cannot be read gives NA and is
+  # skipped here, so its own config target reports the problem and the other plates still
+  # build (see error = "continue" in qpcr_run_targets()).
+  # (load_config() itself errors when the merged config has no output_dir.)
+  read_output_dir <- function(config_path) {
+    tryCatch(load_config(config_path, defaults_path)$output_dir,
+             error = function(e) NA_character_)
+  }
+  run_output_dirs <- purrr::map(runs$config_path, function(config_path) {
+    list(output_dir = read_output_dir(config_path))
+  })
+  check_unique_output_dirs(rlang::set_names(run_output_dirs, runs$run_id))
 
   # Shared by every run (one target): editing default.yaml re-runs every plate.
   defaults_target <- targets::tar_target_raw(
     "quantstudio_defaults_file",
-    file.path(config_dir, "default.yaml"),
+    defaults_path,
     format = "file"
-  )
-
-  # Every run's validated config, as a named call list(iso_r1 = quantstudio_config_iso_r1,
-  # ...), so check_unique_output_dirs() can name the runs that clash.
-  # `..()` with splice = TRUE inserts each list element as one (named) argument.
-  config_symbols <- rlang::set_names(
-    purrr::map(paste0("quantstudio_config_", runs$run_id), as.symbol),
-    runs$run_id
-  )
-  output_dirs_check <- targets::tar_target_raw(
-    "quantstudio_output_dirs_check",
-    bquote(check_unique_output_dirs(list(..(config_symbols))), splice = TRUE)
   )
 
   # map2() gives one list of targets per run; list_flatten() makes it one flat list.
   run_targets <- purrr::map2(runs$run_id, runs$config_path, qpcr_run_targets) |>
     purrr::list_flatten()
 
-  c(list(defaults_target), run_targets, list(output_dirs_check))
+  c(list(defaults_target), run_targets)
 }
 
 # The targets for one run (one plate): the same steps as analyse_qpcr_run() +
@@ -68,8 +74,11 @@ qpcr_run_targets <- function(run_id, config_path) {
   # The same name as a symbol, to place inside a command with bquote(.(ref("config"))).
   ref <- function(step) as.symbol(name_of(step))
   # One target of this run; `format` defaults to the targets default ("rds").
+  # error = "continue": when this plate fails (e.g. its params file does not validate), its
+  # downstream targets are skipped but the other plates still build; tar_make() ends with
+  # a warning naming the errored targets (see targets::tar_errored()).
   step_target <- function(step, command, format = targets::tar_option_get("format")) {
-    targets::tar_target_raw(name_of(step), command, format = format)
+    targets::tar_target_raw(name_of(step), command, format = format, error = "continue")
   }
 
   list(

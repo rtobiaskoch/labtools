@@ -2,8 +2,9 @@
 #
 # modules/quantstudio/_targets.R calls discover_qpcr_runs() to get one row per params file
 # and builds a separately named copy of every target for each row (suffix = run_id).
-# check_unique_output_dirs() is run as a target over all validated run configs, so two
-# plates can never silently overwrite each other's figures, tables and logs.
+# quantstudio_targets() calls check_unique_output_dirs() on every run's output_dir while the
+# pipeline is being defined, so two plates can never overwrite each other's figures,
+# tables and logs (tar_make() stops before any target runs).
 
 #' Find the qPCR run configs in a config folder
 #'
@@ -73,8 +74,8 @@ discover_qpcr_runs <- function(config_dir = "modules/quantstudio/config") {
 #' one would overwrite each other. Trailing `/` are ignored when comparing
 #' (`"out/x/"` and `"out/x"` are the same folder).
 #'
-#' @param configs A list of validated run configs (from [load_config()] /
-#'   [validate_qpcr_config()]), named by run id.
+#' @param configs A list of run configs (from [load_config()], or any list with an
+#'   `output_dir` element per run), named by run id.
 #' @return `configs`, invisibly. Otherwise an error of class `qpcr_config_error` naming
 #'   the runs that share an `output_dir`.
 #' @export

@@ -7,8 +7,8 @@
 check_unique_output_dirs(configs)
 }
 \arguments{
-\item{configs}{A list of validated run configs (from [load_config()] /
-[validate_qpcr_config()]), named by run id.}
+\item{configs}{A list of run configs (from [load_config()], or any list with an
+`output_dir` element per run), named by run id.}
 }
 \value{
 `configs`, invisibly. Otherwise an error of class `qpcr_config_error` naming

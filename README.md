@@ -84,14 +84,31 @@ run's id (e.g. `r1` and `iso_r1`), or `ends_with("_r1")` selects both.
 
 Outputs go to the `output_dir` set in each config, for example
 `output/quantstudio/wnv-s_iso_R1/`, so each plate keeps its own figures, CSVs
-and `logs/run_*.yaml`. Two configs with the same `output_dir` stop the
-pipeline (target `quantstudio_output_dirs_check`), as do two file names that
-give the same run id. Besides the png/pdf figures each run writes
+and `logs/run_*.yaml`. Two configs with the same `output_dir`, or two file
+names that give the same run id, stop `tar_make()` before any target runs
+(the error names the runs involved). Besides the png/pdf figures each run writes
 self-contained `timecourse.html` and `overview.html` (hover a point to see the
 sample name, well, timepoint, plate and Cq). The timecourse is coloured by sample
 (`figures: colour: base_name`); non-detects are drawn at `figures: nd_cq` (default 40)
 for display only. A name field with `group: false` (e.g. the plate `_p1`) is parsed
 and shown on hover but never splits a sample.
+
+When one plate fails (for example its params file points at a missing
+results file), the other plates still build. The failing plate's targets are
+marked as errored and `tar_make()` ends with `errored pipeline`. To see what
+failed:
+
+```r
+# Names of the targets that errored
+targets::tar_errored()
+
+# Their error messages. The cause is usually in quantstudio_config_<runid>;
+# the plate's later targets only say "could not load dependency".
+targets::tar_meta(fields = error, complete_only = TRUE)
+```
+
+Fix that params file (or input file) and run `tar_make()` again. Only that
+plate is rebuilt; plates that finished are skipped.
 
 To add a plate, add a `params_<runid>.yaml`: copy an existing one, give it a
 new `analysis_name` and `output_dir`, and point `results_file` and
