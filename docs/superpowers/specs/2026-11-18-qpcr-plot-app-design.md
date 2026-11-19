@@ -221,3 +221,9 @@ Save this as `docs/superpowers/specs/2026-11-18-qpcr-plot-app-design.md`, then w
   `wells$cq` stays NA for non-detects, and `mean_cq`/CSVs/summaries are unchanged (no substituted value enters any
   statistic — McCall et al. 2014). The plotted line value is the mean of detected wells, or `nd_cq` when none
   detected; a caption states "Not detected: plotted at Cq 40". In the log10-copies view, ND sits at the axis floor.
+- **One branch of targets per config (replaces the single `run.yaml`).** The pipeline discovers every
+  `modules/quantstudio/config/params_<runid>.yaml` and builds that run's targets with names suffixed by a sanitised
+  run id (`params_iso-r1.yaml` → `_iso_r1`). `tar_make()` runs all plates; `tar_make(names = ends_with("_iso_r1"))`
+  runs one; a new plate is a new params file. Each plate keeps its own cache, and editing one config re-runs only
+  that plate. `run.yaml` is no longer read. Two configs with the same `output_dir`, or two files that sanitise to
+  the same run id, are an error. The app's bundle writes `params_<analysis_name>.yaml` instead of `run.yaml`.
