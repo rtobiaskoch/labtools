@@ -15,11 +15,12 @@
 # offered: a `group: false` field such as the plate must never drive an aesthetic, and
 # validate_qpcr_config() rejects a config that tries. `fields` is a list of field maps or NULL.
 # Returns list(colour, facet, linetype) of character vectors; the first element of each is
-# the default shown.
+# the default shown. "none" (no colour / panels / line types) is offered by all three: it is
+# written to the config as `~` and a loaded `~` must be representable.
 figure_choices <- function(fields) {
   grouping <- grouping_field_names(fields)
   list(
-    colour = c("base_name", "target", grouping),
+    colour = c("base_name", "target", grouping, "none"),
     facet = c("target", "none", grouping),
     linetype = c("none", "base_name", "target", grouping)
   )

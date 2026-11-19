@@ -253,3 +253,23 @@ test_that("classify_and_parse_wells classifies, parses and treats missing fields
   expect_true(all(c("role", "sample_type", "base_name", "timepoint_label") %in% names(out)))
   expect_equal(out, prepared_wells("r1"))
 })
+
+test_that("an explicit null in a params file (facet: ~) overrides the default instead of being dropped", {
+  d <- withr::local_tempdir()
+  file.copy(test_path("../../modules/quantstudio/config/default.yaml"), file.path(d, "default.yaml"))
+  settings <- test_qpcr_settings("r2")
+  settings$figures <- list(y_var = "cq", reverse_cq_axis = TRUE, colour = "base_name", facet = NULL,
+                           linetype = "target", width = 8, height = 6, dpi = 72)
+  params_path <- file.path(d, "params_x.yaml")
+  write_run_config(list(analysis_name = "x", output_dir = "out/", qpcr = settings), params_path)
+  expect_match(paste(readLines(params_path), collapse = "\n"), "facet: ~")
+
+  cfg <- load_config(params_path, file.path(d, "default.yaml"))
+  expect_true("facet" %in% names(cfg$qpcr$figures))           # the key survives ...
+  expect_null(cfg$qpcr$figures$facet)                          # ... as NULL, not "target"
+  expect_equal(cfg$qpcr$figures$linetype, "target")
+  # ... and the pipeline's figures really have no panels.
+  analysis <- analyse_qpcr_run(settings$results_file, settings$platemap_file, cfg$qpcr)
+  plots <- make_qpcr_plots(analysis, cfg$qpcr)
+  expect_s3_class(plots$timecourse$facet, "FacetNull")
+})

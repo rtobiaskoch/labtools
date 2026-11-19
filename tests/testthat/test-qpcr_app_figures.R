@@ -13,12 +13,12 @@ test_that("figure_choices offers base_name, target and grouping fields only", {
     list(name = "dose", mode = "simple", pattern = "_u", type = "number")
   )
   choices <- figure_choices(fields)
-  expect_equal(choices$colour, c("base_name", "target", "dose"))
+  expect_equal(choices$colour, c("base_name", "target", "dose", "none"))
   expect_equal(choices$facet, c("target", "none", "dose"))
   expect_equal(choices$linetype, c("none", "base_name", "target", "dose"))
   # `plate` (group: false) is in none of them.
   expect_false(any(purrr::map_lgl(choices, ~ "plate" %in% .x)))
-  expect_equal(figure_choices(NULL)$colour, c("base_name", "target"))
+  expect_equal(figure_choices(NULL)$colour, c("base_name", "target", "none"))
 })
 
 test_that("figure_choice reads a setting, maps NULL to none and ignores choices that no longer exist", {
@@ -26,6 +26,8 @@ test_that("figure_choice reads a setting, maps NULL to none and ignores choices 
   expect_equal(figure_choice(list(), "colour", c("base_name", "target"), "base_name"), "base_name")
   # A key that is present but NULL (`linetype: ~`) means "none".
   expect_equal(figure_choice(list(linetype = NULL), "linetype", c("none", "target"), "none"), "none")
+  # Colour can be "none" too (a loaded `colour: ~`).
+  expect_equal(figure_choice(list(colour = NULL), "colour", figure_choices(NULL)$colour, "base_name"), "none")
   # Not among the choices (e.g. a group: false field): the fallback.
   expect_equal(figure_choice(list(colour = "plate"), "colour", c("base_name", "target"), "base_name"), "base_name")
 })
@@ -118,6 +120,19 @@ test_that("figure choices are seeded from `initial`, and a stale colour falls ba
     expect_equal(session$returned()$figures[c("colour", "facet", "linetype")],
                  list(colour = "target", facet = NULL, linetype = NULL))
     expect_true(ggplot2::is_ggplot(session$returned()$plots$timecourse))
+  })
+})
+
+test_that("a starting colour / facet of NULL (YAML `~`) means none, not the default", {
+  initial <- shiny::reactive(list(y_var = "cq", colour = NULL, facet = NULL, linetype = NULL))
+  shiny::testServer(mod_figures_server, args = list(
+    analysis = shiny::reactive(analysis_for("r2")),
+    qpcr_settings = shiny::reactive(test_qpcr_settings("r2")),
+    initial = initial
+  ), {
+    expect_equal(session$returned()$figures[c("colour", "facet", "linetype")],
+                 list(colour = NULL, facet = NULL, linetype = NULL))
+    expect_s3_class(session$returned()$plots$timecourse$facet, "FacetNull")
   })
 })
 

@@ -9,8 +9,9 @@
 # ---- pure helper ----------------------------------------------------------------------
 
 # Merge the `qpcr` block of an uploaded run.yaml over the default settings.
-# utils::modifyList() merges named maps key by key (what we want for `timepoint`,
-# `standards`, ...) but cannot merge lists of items, so `rules` and `fields` from the
+# merge_config() (modifyList that keeps explicit nulls such as `facet: ~`) merges named maps
+# key by key (what we want for `timepoint`, `standards`, ...) but cannot merge lists of
+# items, so `rules` and `fields` from the
 # upload replace the defaults wholesale: a run's own rules are never mixed with the preset.
 # `base` is from qpcr_default_settings(); `uploaded` is a qpcr list or NULL.
 merge_uploaded_settings <- function(base, uploaded) {
@@ -18,7 +19,7 @@ merge_uploaded_settings <- function(base, uploaded) {
     return(base)
   }
   array_keys <- c("rules", "fields")
-  merged <- utils::modifyList(base, uploaded[setdiff(names(uploaded), array_keys)])
+  merged <- merge_config(base, uploaded[setdiff(names(uploaded), array_keys)])
   # Replace (not merge) the two list-of-items keys when the upload has them.
   replacements <- uploaded[intersect(array_keys, names(uploaded))]
   merged[names(replacements)] <- replacements

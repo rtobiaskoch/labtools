@@ -122,6 +122,17 @@ write_test_run_config <- function(path, ...) {
   path
 }
 
+test_that("merge_uploaded_settings keeps an explicit null (facet: ~) instead of restoring the default", {
+  base <- qpcr_default_settings(test_path("../../modules/quantstudio/config/default.yaml"))
+  uploaded <- yaml::yaml.load("figures: {facet: ~, colour: ~, linetype: target}")
+  merged <- merge_uploaded_settings(base, uploaded)
+  expect_true(all(c("facet", "colour") %in% names(merged$figures)))
+  expect_null(merged$figures$facet)
+  expect_null(merged$figures$colour)
+  expect_equal(merged$figures$linetype, "target")
+  expect_equal(merged$figures$y_var, "cq")                    # untouched keys keep the defaults
+})
+
 test_that("check_uploaded_settings accepts a good config and explains a bad one (no file checks)", {
   base <- qpcr_default_settings(test_path("../../modules/quantstudio/config/default.yaml"))
   expect_true(is.na(check_uploaded_settings(base)))                    # no results_file: not checked
@@ -236,4 +247,48 @@ test_that("the page has Figures and Download tabs wired to their modules", {
   expect_match(html, "download-download_button", fixed = TRUE)
   expect_match(html, "config_problem", fixed = TRUE)
   expect_no_match(html, "Coming in the next step")
+})
+
+test_that("facet / colour / line type 'none' survive download -> re-upload -> pipeline", {
+  skip_if_not(pandoc_is_available(), "pandoc not available")
+  withr::local_dir(test_path("../.."))
+  work_dir <- withr::local_tempdir()
+  params_path <- file.path(work_dir, "params_none.yaml")
+
+  # 1. In the app: choose "none" for all three drop-downs and download.
+  shiny::testServer(qpcr_app_server, {
+    session$setInputs(
+      `upload-results` = app_file_input("r2_stdcurve.xls", "r2.xls"),
+      `upload-platemap` = app_file_input("r2_platemap.csv", "p.csv")
+    )
+    session$setInputs(`rules-add_rule` = 1)
+    n_rules <- nrow(settings_rules())
+    session$setInputs(`rules-rules_table_cell_edit` = data.frame(row = n_rules, col = 1, value = "_"))
+    session$setInputs(`rules-rules_table_cell_edit` = data.frame(row = n_rules, col = 2, value = "unlabelled"))
+    session$setInputs(`figures-facet` = "none", `figures-colour` = "none", `figures-linetype` = "none")
+    unzipped <- file.path(work_dir, "bundle")
+    zip::unzip(output[["download-bundle"]], exdir = unzipped)
+    file.copy(list.files(unzipped, pattern = "^params_.*\\.yaml$", full.names = TRUE), params_path)
+  })
+  written <- yaml::read_yaml(params_path)$qpcr$figures
+  expect_true(all(c("facet", "colour", "linetype") %in% names(written)))
+  expect_true(all(purrr::map_lgl(written[c("facet", "colour", "linetype")], is.null)))
+
+  # 2. Upload that params file again: the tab shows "none", not the defaults.
+  shiny::testServer(qpcr_app_server, {
+    session$setInputs(
+      `upload-results` = app_file_input("r2_stdcurve.xls", "r2.xls"),
+      `upload-platemap` = app_file_input("r2_platemap.csv", "p.csv"),
+      `upload-run_config` = list(datapath = params_path, name = "params_none.yaml")
+    )
+    expect_true(is.na(config_problem()))
+    expect_equal(figures_out()$figures[c("facet", "colour", "linetype")],
+                 list(facet = NULL, colour = NULL, linetype = NULL))
+    expect_s3_class(figures_out()$plots$timecourse$facet, "FacetNull")
+  })
+
+  # 3. The pipeline's config loader gives the same figures, so the targets run has no panels either.
+  cfg <- load_config(params_path, "modules/quantstudio/config/default.yaml")
+  expect_null(cfg$qpcr$figures$facet)
+  expect_null(cfg$qpcr$figures$colour)
 })
