@@ -1,8 +1,8 @@
 # qpcr_app.R -- the qPCR Shiny app: page layout and the server that wires the tabs together.
 #
 # Tabs (spec order): Upload, QC, Sample types, Name fields, Figures, Download. Figures and
-# Download are placeholders until the figure/download modules are added; Figures already
-# shows whether every named well has a sample type (see classification_status()).
+# Download only work once every named well has a sample type (see classification_status()):
+# Figures shows why they are blocked, Download replaces its button by the same reason.
 # The app never builds qpcr settings from scratch: it starts from qpcr_default_settings()
 # and changes single keys, because validate_qpcr_config() does not fill in missing keys.
 
@@ -23,6 +23,22 @@ merge_uploaded_settings <- function(base, uploaded) {
   replacements <- uploaded[intersect(array_keys, names(uploaded))]
   merged[names(replacements)] <- replacements
   merged
+}
+
+# Check the settings an uploaded run config would give, WITHOUT looking for its files (the
+# paths in it belong to another computer). Returns NA_character_ when the settings are fine,
+# else one plain sentence saying what is wrong (it starts with the offending key, e.g.
+# "`qpcr$rules[[2]]$role` 'x' is not allowed ..."). Any error counts as a problem, so a
+# file with an unexpected structure is explained instead of crashing the app.
+# `merged` is the result of merge_uploaded_settings(): a complete qpcr settings list.
+check_uploaded_settings <- function(merged) {
+  tryCatch(
+    {
+      validate_qpcr_config(list(qpcr = merged), check_files = FALSE)
+      NA_character_
+    },
+    error = function(e) conditionMessage(e)
+  )
 }
 
 # Apply one DT cell edit to a table and return the new table (the input is not modified).
@@ -78,11 +94,6 @@ classification_check <- function(wells) {
 
 # ---- user interface ---------------------------------------------------------------------
 
-# A tab that is not built yet: a short message in place of its content.
-placeholder_panel <- function(title) {
-  bslib::nav_panel(title, bslib::card(shiny::p("Coming in the next step.")))
-}
-
 #' The qPCR app page
 #'
 #' @return A [bslib::page_navbar()] with six tabs: Upload, QC, Sample types, Name fields,
@@ -93,13 +104,14 @@ qpcr_app_ui <- function() {
     title = "qPCR plots",
     id = "main_tabs",
     theme = bslib::bs_theme(version = 5),
-    bslib::nav_panel("Upload", mod_upload_ui("upload")),
+    # config_problem: why an uploaded settings file was not applied (empty when it was fine).
+    bslib::nav_panel("Upload", shiny::uiOutput("config_problem"), mod_upload_ui("upload")),
     bslib::nav_panel("QC", mod_qc_ui("qc")),
     bslib::nav_panel("Sample types", mod_rules_ui("rules")),
     bslib::nav_panel("Name fields", mod_names_ui("names")),
-    # Placeholder until the figures module: for now it only reports whether every well is classified.
-    bslib::nav_panel("Figures", bslib::card(shiny::uiOutput("figures_gate"))),
-    placeholder_panel("Download")
+    # figures_gate: why figures are blocked (empty when every well is classified).
+    bslib::nav_panel("Figures", shiny::uiOutput("figures_gate"), mod_figures_ui("figures")),
+    bslib::nav_panel("Download", mod_download_ui("download"))
   )
 }
 
@@ -107,14 +119,16 @@ qpcr_app_ui <- function() {
 
 #' The qPCR app server
 #'
-#' Wires upload -> sample-type rules and name fields (both editable) -> classify and parse names -> QC. Each step is a reactive, so changing
-#' an upstream input re-runs only what depends on it.
+#' Wires upload -> sample-type rules and name fields (both editable) -> classify and parse
+#' names -> QC -> figures -> download. Each step is a reactive, so changing an upstream input
+#' re-runs only what depends on it. An uploaded run config is checked first; if it is not
+#' valid it is explained on the Upload tab and the defaults stay in force.
 #'
 #' @param input,output,session Supplied by Shiny.
 #' @param defaults_path Path of the defaults YAML (see [qpcr_default_settings()]).
 #' @return Invisibly, a list of reactives (`settings`, `settings_rules`, `settings_names`,
-#'   `wells_classified`, `wells_parsed`, `classification_ok`, `curve_status`) so tests and
-#'   later modules can reach them.
+#'   `wells_classified`, `wells_parsed`, `classification_ok`, `curve_status`, `config_problem`,
+#'   `qpcr_current`, `analysis`, `figures_out`) so tests and later modules can reach them.
 #' @export
 qpcr_app_server <- function(input, output, session,
                             defaults_path = "modules/quantstudio/config/default.yaml") {
@@ -124,8 +138,47 @@ qpcr_app_server <- function(input, output, session,
   # ---- step 1: upload ----
   upload <- mod_upload_server("upload", default_require_amp = default_settings$detection$require_amp)
 
-  # Defaults, with the keys of an uploaded run.yaml (if any) laid over them.
-  settings <- shiny::reactive(merge_uploaded_settings(default_settings, upload$loaded_config()))
+  # The uploaded run config's qpcr block and, when the file cannot be read, why. An
+  # unreadable file raises a "silent" error with the reason (see read_or_explain()); it is
+  # caught here so it cannot blank the whole app.
+  uploaded <- shiny::reactive({
+    tryCatch(
+      list(qpcr = upload$loaded_config(), problem = NA_character_),
+      shiny.silent.error = function(e) list(qpcr = NULL, problem = conditionMessage(e))
+    )
+  })
+
+  # Why the uploaded config is not applied: it cannot be read, or its settings fail the same
+  # checks the pipeline runs (minus the file-existence checks). NA when there is no problem.
+  config_problem <- shiny::reactive({
+    problem <- uploaded()$problem
+    if (!is.na(problem) && nzchar(problem)) {
+      return(problem)
+    }
+    if (is.null(uploaded()$qpcr)) {
+      return(NA_character_)
+    }
+    check_uploaded_settings(merge_uploaded_settings(default_settings, uploaded()$qpcr))
+  })
+
+  output$config_problem <- shiny::renderUI({
+    if (is.na(config_problem())) {
+      return(NULL)
+    }
+    problem_alert(
+      config_problem(),
+      "This settings file was not applied, so the default settings are still in use. Fix it and upload it again."
+    )
+  })
+
+  # Defaults, with the keys of an uploaded run config (if any, and only if it is valid) laid over them.
+  settings <- shiny::reactive({
+    if (is.na(config_problem())) {
+      merge_uploaded_settings(default_settings, uploaded()$qpcr)
+    } else {
+      default_settings
+    }
+  })
 
   # ---- step 2: rules and name fields ----
   # Each module is seeded from settings() (the defaults, or an uploaded run.yaml) and
@@ -149,20 +202,25 @@ qpcr_app_server <- function(input, output, session,
   )
   settings_names <- shiny::reactive(c(names_edited(), list(ignore_case = ignore_case())))
 
-  # Wells after classification and name parsing: the input to QC and (later) the figures.
-  # Uses the same helper as analyse_qpcr_run(), fed with the settings above.
-  wells_parsed <- shiny::reactive({
+  # The run's settings as they stand now: the defaults / uploaded config with the edited
+  # rules and name fields laid over them. Same shape as the `qpcr` block of a run config.
+  qpcr_current <- shiny::reactive({
     qpcr <- settings()
     qpcr$rules <- settings_rules()
     names_settings <- settings_names()
     qpcr$timepoint <- names_settings$timepoint
     qpcr$fields <- names_settings$fields
     qpcr$ignore_case <- names_settings$ignore_case
-    classify_and_parse_wells(upload$wells(), qpcr)
+    qpcr
   })
 
-  # Can figures be made? Every named well needs a rule. Task 12 (figures) uses
-  # classification_ok() to decide whether to draw; the message lists the unmatched wells.
+  # Wells after classification and name parsing: the input to QC and the figures.
+  # Uses the same helper as analyse_qpcr_run(), fed with the settings above.
+  wells_parsed <- shiny::reactive(classify_and_parse_wells(upload$wells(), qpcr_current()))
+
+  # Can figures be made? Every named well needs a rule. The Figures and Download tabs use
+  # classification_ok() to decide whether to draw / offer a download; the message lists the
+  # unmatched wells.
   classification_status <- shiny::reactive(classification_check(wells_classified()))
   classification_ok <- shiny::reactive(classification_status()$ok)
 
@@ -174,9 +232,8 @@ qpcr_app_server <- function(input, output, session,
         shiny::p(classification_status()$message),
         shiny::p("Go to the Sample types tab and add a rule that matches these wells.")
       )
-    } else {
-      shiny::p("All wells are classified: ready for figures (coming in the next step).")
     }
+    # Nothing to say once every well is classified: the figures are shown below.
   })
 
   # ---- step 3: QC ----
@@ -185,10 +242,45 @@ qpcr_app_server <- function(input, output, session,
   })
   mod_qc_server("qc", wells_parsed, curve_status)
 
+  # ---- step 4: figures and download ----
+  # The analysis the figures and the bundle are made from (the same four parts as
+  # analyse_qpcr_run()), built from the edited settings. req() keeps everything below quiet
+  # (and the Figures tab shows the reason) until every named well has a sample type.
+  analysis <- shiny::reactive({
+    shiny::req(classification_ok())
+    wells <- wells_parsed()
+    list(
+      wells = wells,
+      qc = check_run_qc(wells),
+      curve_status = curve_status(),
+      # Only fields that split samples group the replicates (see grouping_field_names()).
+      summary = summarise_replicates(wells, field_names = grouping_field_names(qpcr_current()$fields))
+    )
+  })
+
+  # Figure choices start from the defaults / uploaded config and come back as the user's choices.
+  figures_out <- mod_figures_server(
+    "figures", analysis = analysis, qpcr_settings = qpcr_current,
+    initial = shiny::reactive(settings()$figures)
+  )
+  # What the params file in the bundle holds: the current settings plus the chosen figures.
+  qpcr_for_bundle <- shiny::reactive({
+    qpcr <- qpcr_current()
+    qpcr$figures <- figures_out()$figures
+    qpcr
+  })
+  mod_download_server(
+    "download", analysis = analysis, plots = shiny::reactive(figures_out()$plots),
+    qpcr_settings = qpcr_for_bundle, input_paths = upload$input_paths,
+    input_names = upload$input_names, metadata = upload$metadata, ready = classification_ok
+  )
+
   invisible(list(
     settings = settings, settings_rules = settings_rules, settings_names = settings_names,
     wells_classified = wells_classified, wells_parsed = wells_parsed,
-    classification_ok = classification_ok, curve_status = curve_status
+    classification_ok = classification_ok, curve_status = curve_status,
+    config_problem = config_problem, qpcr_current = qpcr_current, analysis = analysis,
+    figures_out = figures_out
   ))
 }
 

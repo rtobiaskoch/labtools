@@ -151,7 +151,8 @@ test_that("R2 scenario: unmatched wells block the Figures tab until a rule cover
     session$setInputs(`rules-rules_table_cell_edit` = data.frame(row = n_rules, col = 1, value = "_"))
     session$setInputs(`rules-rules_table_cell_edit` = data.frame(row = n_rules, col = 2, value = "unlabelled"))
     expect_true(classification_ok())
-    expect_match(output$figures_gate$html, "ready", ignore.case = TRUE)
+    # Once every well is classified the gate says nothing (the figures are shown instead).
+    expect_length(output$figures_gate$html, 0)
 
     # Add the plate field -> the parsed wells (and the preview) have plate 1 and 2.
     session$setInputs(`names-add_field` = 1)

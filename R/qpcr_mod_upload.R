@@ -174,8 +174,10 @@ mod_upload_server <- function(id, default_require_amp = TRUE) {
     # ---- the QuantStudio export ----
     results <- shiny::reactive({
       shiny::req(input$results)
-      # Settings from run.yaml win over the app default.
-      require_amp <- loaded_config()$detection$require_amp %||% default_require_amp
+      # Settings from run.yaml win over the app default. An unreadable file (explained by the
+      # app on the Upload tab) must not stop the results from loading, so its error is ignored here.
+      uploaded_config <- tryCatch(loaded_config(), shiny.silent.error = function(e) NULL)
+      require_amp <- uploaded_config$detection$require_amp %||% default_require_amp
       # The reader emits a message (not an error) for a D&A "Results" export; show it to
       # the user as a notification rather than losing it in the R console.
       withCallingHandlers(

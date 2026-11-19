@@ -18,10 +18,12 @@ qpcr_app_server(
 }
 \value{
 Invisibly, a list of reactives (`settings`, `settings_rules`, `settings_names`,
-  `wells_classified`, `wells_parsed`, `classification_ok`, `curve_status`) so tests and
-  later modules can reach them.
+  `wells_classified`, `wells_parsed`, `classification_ok`, `curve_status`, `config_problem`,
+  `qpcr_current`, `analysis`, `figures_out`) so tests and later modules can reach them.
 }
 \description{
-Wires upload -> sample-type rules and name fields (both editable) -> classify and parse names -> QC. Each step is a reactive, so changing
-an upstream input re-runs only what depends on it.
+Wires upload -> sample-type rules and name fields (both editable) -> classify and parse
+names -> QC -> figures -> download. Each step is a reactive, so changing an upstream input
+re-runs only what depends on it. An uploaded run config is checked first; if it is not
+valid it is explained on the Upload tab and the defaults stay in force.
 }
