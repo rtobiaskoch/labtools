@@ -24,9 +24,11 @@ test_that("shipped default.yaml has no array keys", {
 })
 
 test_that("validate_qpcr_config catches bad rules and regex groups", {
-  base <- list(qpcr = list(results_file = qpcr_fixture("r1_stdcurve.xls"), platemap_file = qpcr_fixture("r1_platemap.csv"),
-               rules = list(list(match_type = "begins", pattern = "x", sample_type = "s", role = "sample")),
-               timepoint = list(mode = "simple", pattern = "_d"), figures = list(y_var = "cq")))
+  base <- list(qpcr = list(
+    results_file = qpcr_fixture("r1_stdcurve.xls"), platemap_file = qpcr_fixture("r1_platemap.csv"),
+    rules = list(list(match_type = "begins", pattern = "x", sample_type = "s", role = "sample")),
+    timepoint = list(mode = "simple", pattern = "_d"), figures = list(y_var = "cq")
+  ))
   expect_error(validate_qpcr_config(base), "match_type")
   base$qpcr$rules[[1]]$match_type <- "starts_with"
   base$qpcr$timepoint <- list(mode = "regex", pattern = "_d\\d+")

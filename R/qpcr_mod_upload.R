@@ -114,8 +114,8 @@ plot_platemap_preview <- function(platemap, show_names = TRUE, hover = FALSE) {
     ggplot2::geom_tile(ggplot2::aes(fill = .data$status), colour = "white") +
     name_layer +
     # Row A at the top and columns 1-12 along the top, like the physical plate.
-    ggplot2::scale_y_discrete(limits = rev, name = NULL) +
-    ggplot2::scale_x_continuous(breaks = 1:12, position = "top", name = NULL, expand = c(0, 0)) +
+    ggplot2::scale_y_discrete(limits = rev, name = "Row") +
+    ggplot2::scale_x_continuous(breaks = 1:12, position = "top", name = "Column", expand = c(0, 0)) +
     ggplot2::scale_fill_manual(
       values = plate_fill_colours(sample_types),
       breaks = legend_breaks,

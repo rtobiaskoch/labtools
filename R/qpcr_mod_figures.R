@@ -82,6 +82,18 @@ sample_choice_vector <- function(base_names) {
   rlang::set_names(base_names, dplyr::if_else(base_names == "", qpcr_empty_base_label, base_names))
 }
 
+# The help sentence under the on-screen timecourse. The plotly figure has no caption (the
+# static ggplot does), so this is where "Not detected: plotted at Cq 40" is shown on screen.
+# `y_var` is "cq" or "log10_quantity", `nd_cq` the Cq at which non-detects are drawn.
+# Returns one string (the same wording as the ggplot caption, see nd_note()).
+timecourse_help_text <- function(y_var, nd_cq) {
+  paste0(
+    "Hover over a point to see the sample name (CSU id), well and Cq. ",
+    "Not detected: plotted at ", nd_note(y_var, nd_cq),
+    " for display only; non-detects never enter an average."
+  )
+}
+
 # ---- module ---------------------------------------------------------------------------------
 
 #' Figures tab: user interface
@@ -114,7 +126,8 @@ mod_figures_ui <- function(id) {
     # Static cards with explicit plot heights: the plots keep their size at any window height.
     static_card(
       "Samples over time",
-      shiny::helpText("Hover over a point to see the sample name (CSU id), well and Cq."),
+      # Drawn by the server: it names the Cq at which non-detects are plotted.
+      shiny::uiOutput(ns("timecourse_help")),
       plotly::plotlyOutput(ns("timecourse"), height = "520px", fill = FALSE)
     ),
     static_card(
@@ -276,6 +289,10 @@ mod_figures_server <- function(id, analysis, qpcr_settings, initial = NULL) {
         "Tick at least one target and at least one sample."
       ))
     }
+
+    output$timecourse_help <- shiny::renderUI({
+      shiny::helpText(timecourse_help_text(figures()$y_var, figures()$nd_cq %||% 40))
+    })
 
     output$timecourse <- plotly::renderPlotly({
       need_selection()

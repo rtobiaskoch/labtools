@@ -96,6 +96,12 @@ test_that("plate preview is a ggplot with one tile per well", {
   expect_equal(nrow(plot$data), 96)
 })
 
+test_that("plate preview axes are titled Row and Column, not the column names", {
+  plot <- plot_platemap_preview(read_platemap(qpcr_fixture("r1_platemap.csv")))
+  expect_equal(plot$scales$get_scales("y")$name, "Row")
+  expect_equal(plot$scales$get_scales("x")$name, "Column")
+})
+
 test_that("merge_uploaded_settings replaces rules and fields wholesale", {
   base <- qpcr_default_settings(defaults_file())
   one_rule <- list(list(match_type = "contains", pattern = "x", sample_type = "X", role = "sample"))

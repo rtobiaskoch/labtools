@@ -1,24 +1,147 @@
 # labtools
 
-> One-line description of the scientific question.
+> Lab tools for turning QuantStudio RT-qPCR exports (WNV/SLEV surveillance plates and virus isolate
+> growth time courses) into QC-checked figures, through a point-and-click Shiny app or a reproducible
+> `{targets}` pipeline.
 
 ## Quickstart
 
 ```r
 # 1. Restore package environment
+#    NOTE: renv is not initialised in this project yet (there is no renv.lock), so skip this
+#    line for now and install the packages named in DESCRIPTION by hand.
 renv::init()
 
 # 2. Load project functions
 devtools::load_all(".")
 
-# 3. Run the pipeline
+# 3. Plot one run in the point-and-click app (lab members: start here)
+run_qpcr_app()
+
+# 4. ... or run the pipeline for every plate in modules/quantstudio/config/
 targets::tar_make()
 
-# 4. Visualize the dependency graph
+# 5. Visualize the dependency graph
 targets::tar_visnetwork()
 ```
 
-## Running the pipeline for a specific module or config
+## qPCR plots for lab members (no coding)
+
+The app turns a QuantStudio run plus a plate map into figures, a QC list and a record of the settings
+used. Everything stays on your computer.
+
+### 1. Export the right file from QuantStudio
+
+| Your software | Export this | Why |
+|---|---|---|
+| QuantStudio classic software | The **results workbook** (`.xls` with a `Results` sheet) | One file holds Cq, Amp Status, Quantity and the standard-curve slope/R2/efficiency. |
+| QuantStudio Design & Analysis v3 | The **"Standard Curve Result"** `.xls` | The plain "Results" export has Cq only, with no copy numbers. Standard Curve Result has Cq, Quantity, Amp Status and the curve statistics. |
+
+Export the table, not the PDF report. You do not need the Amplification, Multicomponent or Raw Data exports.
+
+### 2. Prepare the platemap
+
+A CSV with the plate laid out as it is on the instrument: **8 rows x 12 columns**, the first column holds
+the row letters **A-H**, and the header row holds the column numbers **1-12**. Each cell holds the sample name
+for that well; blank cells (empty wells) are allowed.
+
+```
+,1,2,3,4,...,12
+A,CSU4964_S,CSU4964_d0,CSU4964_d2,CSU4964_d4,...
+B,CSU4991_S,CSU4991_d0,...
+...
+H,,,,,...
+```
+
+Names carry information, so keep a pattern:
+
+- `CSU4964_d2` is sample CSU4964 on **day 2** (`_d` followed by a number).
+- `CSU4964_S` is the **stock**. It is plotted as its own point **before day 0**, on the same line as that sample.
+- An optional `_p1` token is the **plate** (for example `CSU4964_p1_d2`). It is read from the name and shown when you hover
+  over a point, but it never splits a sample into separate lines (a name field with `group: false`).
+- Standards, controls and unknowns are recognised from the start or content of the name (for example `CSU...`
+  is a sample, `..._std_1e6` a standard, `NEC` a negative control, `PEC` a positive control). You can change
+  these rules in the app.
+
+The platemap is the source of truth for names. QuantStudio's own sample names and tasks are often a stale
+template, so the app only uses them to see which wells built the standard curve.
+
+### 3. Start the app
+
+From the project root:
+
+```r
+devtools::load_all()
+run_qpcr_app()
+# or, to choose the port:
+shiny::runApp(run_qpcr_app(), port = 8765)
+```
+
+The six tabs, left to right:
+
+1. **Upload**: choose the QuantStudio file and the platemap (optionally an earlier `params_<name>.yaml` to
+   restore settings). Shows the run details and a picture of the plate.
+2. **QC**: a list of wells worth a second look (see below). QC informs, it never blocks.
+3. **Sample types**: the rules that decide which wells are samples, standards, negative or positive controls.
+   A plate grid shows which wells matched. Every named well needs a type before you can make figures.
+4. **Name fields**: how the timepoint (`_d2`) and any extra fields (such as `_p1` plate) are read from names,
+   with a preview.
+5. **Figures**: samples over time (hover for sample name, well, timepoint, plate and Cq), every well by sample
+   type, and the standard curve. Choose the y axis, colour, panels, line type, targets and samples.
+6. **Download**: a zip of everything, so a figure can always be reproduced.
+
+**QC flags.** Each flag is one well (and target):
+
+| Flag | Meaning |
+|---|---|
+| `blank_well_has_data` | The platemap well is empty but the instrument measured a Cq. |
+| `standard_conflict` / `ntc_conflict` | QuantStudio used the well as a standard / no-template control but the platemap names it as something else. |
+| `cq_without_amp` | There is a Cq but QuantStudio's Amp Status is not AMP (e.g. `NO_AMP`). Counted as not detected. |
+| `neg_control_with_cq` | A negative control has a Cq: possible contamination. |
+| `pos_control_not_detected` | A positive control did not amplify: the run may have failed. |
+| `unclassified` | A named well that no sample-type rule matched. |
+| `empty_base_name` | Nothing is left of the name once timepoint and fields are removed. |
+
+**Why copies can be "not available".** log10 copies are only drawn when each plotted target has a valid
+standard curve. They are switched off, with the reason shown, when: the file is a Design & Analysis "Results"
+export (no quantities); QuantStudio reported no standard curve (all slopes missing); QuantStudio used wells as
+standards that your platemap names as samples or controls; or fewer than 3 standard wells amplified
+(`standards.min_detected`). Cq plots are always available.
+
+**What is in the download zip.** The figures as `.png` and `.pdf` (`timecourse`, `overview`, `standard_curve`),
+the interactive `timecourse.html` and `overview.html` (open in any browser; no internet needed), the tables
+`wells.csv`, `replicate_summary.csv` and `qc.csv`, `params_<analysis name>.yaml` (every setting you chose),
+`run_log.yaml` and `sessionInfo.txt` (when it was made, with which package versions).
+
+The zip's `params_<name>.yaml` can be used by the pipeline later: see "Add a plate" below. Before using
+it, edit `results_file`, `platemap_file` and `output_dir` inside it, because they point to the files
+as they were named when uploaded in the app.
+
+### How the numbers are made (scientific notes)
+
+- **Detected** means a numeric Cq **and** Amp Status `AMP`. A well with a Cq but `NO_AMP` is treated as not
+  detected and flagged.
+- **Non-detects never enter an averaged value.** Substituting a made-up Cq for undetected wells biases means
+  and tests, so the replicate means use detected wells only (McCall et al. 2014).
+  On the time course, non-detects are **drawn** at Cq 40 (`figures: nd_cq`) so that lines
+  do not break. This is display only: the tables keep `NA`, and the plot says "Not detected: plotted at Cq 40".
+  A timepoint with no detected well is drawn at 40.
+- **Replicate means are taken on the log scale** (mean Cq, or mean log10 copies), not on raw copy numbers.
+  Replicates with a mix of detected and non-detected wells are marked `split_detection` in `replicate_summary.csv`.
+- **Copies only with a valid standard curve**: at least `standards.min_detected` (default 3) detected standards
+  for that target (a duplex plate has one curve per target). The slope, R2 and efficiency shown are the ones
+  QuantStudio reports, shown on the standard-curve figure so that they can be reported with the results, as the
+  MIQE guidelines ask (Bustin et al. 2009). A slope of -3.32 corresponds to 100 % efficiency. The app shows the
+  statistics but does not judge whether a curve is good enough: look at them.
+
+### References
+
+- McCall MN, McMurray HR, Land H, Almudevar A (2014). On non-detects in qPCR data. *Bioinformatics* 30(16):2310-2316.
+  <https://doi.org/10.1093/bioinformatics/btu239>
+- Bustin SA et al. (2009). The MIQE guidelines: minimum information for publication of quantitative real-time PCR
+  experiments. *Clin Chem* 55(4):611-622. <https://doi.org/10.1373/clinchem.2008.112797>
+
+## Running the pipeline (modules and plates)
 
 The top-level `_targets.R` loads the package with `pkgload::load_all()` and then
 sources one `_targets.R` per module from `modules/<module>/`. Each module's
@@ -160,3 +283,5 @@ in `config/params_<runid>.yaml`.
 ```r
 testthat::test_local()
 ```
+
+Fixtures for the qPCR tests (small copies of real exports) are in `tests/testthat/fixtures/qpcr/`.
