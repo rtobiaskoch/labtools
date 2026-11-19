@@ -11,7 +11,8 @@ export_run_bundle(analysis, plots, config, input_paths, qs_metadata, zip_path)
 
 \item{plots}{Named list of ggplot objects (`timecourse`, `overview`, `standard_curve`).}
 
-\item{config}{Named list, the run config (`config$qpcr$figures` sets the figure size).}
+\item{config}{Named list, the run config (`config$qpcr$figures` sets the figure size;
+`config$analysis_name` names the params file).}
 
 \item{input_paths}{Named character vector of input files (see [build_qpcr_run_log()]).}
 
@@ -26,6 +27,8 @@ The absolute path of the zip written (equal to `zip_path` when that was absolute
 \description{
 The zip holds the figures (png + pdf), the interactive `timecourse.html` and
 `overview.html` (see [save_qpcr_outputs()]), `wells.csv`, `replicate_summary.csv`,
-`qc.csv`, `run.yaml` (the config), `run_log.yaml` and `sessionInfo.txt`. Files are
-staged in a fresh temporary directory, never in the project tree.
+`qc.csv`, `params_<analysis name>.yaml` (the config, named like the params files the
+pipeline reads, with a comment saying which paths to edit; see [discover_qpcr_runs()]),
+`run_log.yaml` and `sessionInfo.txt`. Files are staged in a fresh temporary directory,
+never in the project tree.
 }

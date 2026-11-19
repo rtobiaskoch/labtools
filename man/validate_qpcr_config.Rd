@@ -4,10 +4,14 @@
 \alias{validate_qpcr_config}
 \title{Validate the qPCR block of a run config}
 \usage{
-validate_qpcr_config(config)
+validate_qpcr_config(config, check_files = TRUE)
 }
 \arguments{
 \item{config}{Named list, the run config (e.g. from [load_config()]).}
+
+\item{check_files}{`TRUE` (default) to check that the results and platemap files exist.
+The app passes `FALSE` to check an uploaded settings file whose file paths point to
+another computer; every other check still runs.}
 }
 \value{
 `config`, invisibly. Otherwise an error of class `qpcr_config_error` whose

@@ -230,10 +230,13 @@ grouping_field_names <- function(fields) {
 #' number; and `figures$colour`, `linetype` and `facet` do not name a `group: false` field.
 #'
 #' @param config Named list, the run config (e.g. from [load_config()]).
+#' @param check_files `TRUE` (default) to check that the results and platemap files exist.
+#'   The app passes `FALSE` to check an uploaded settings file whose file paths point to
+#'   another computer; every other check still runs.
 #' @return `config`, invisibly. Otherwise an error of class `qpcr_config_error` whose
 #'   message starts with the offending key, e.g. `` `qpcr$rules[[1]]$match_type` ``.
 #' @export
-validate_qpcr_config <- function(config) {
+validate_qpcr_config <- function(config, check_files = TRUE) {
   qpcr <- config$qpcr
   if (is.null(qpcr)) {
     abort_config("qpcr", "section is missing from the config.")
@@ -244,7 +247,7 @@ validate_qpcr_config <- function(config) {
   # and adds "In index: 2" noise (same reason as classify_samples() in R/qpcr_rules.R).
 
   # ---- input files ----
-  for (key in c("results_file", "platemap_file")) {
+  for (key in if (check_files) c("results_file", "platemap_file") else character()) {
     path <- qpcr[[key]]
     if (is.null(path) || length(path) != 1 || !file.exists(path)) {
       abort_config(paste0("qpcr$", key), paste0("file not found: '", path %||% "", "'."))

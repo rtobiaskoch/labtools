@@ -6,6 +6,16 @@
 # pipeline is being defined, so two plates can never overwrite each other's figures,
 # tables and logs (tar_make() stops before any target runs).
 
+# Turn analysis names / file stems into run ids: lower-case, every run of characters other
+# than a-z and 0-9 replaced by a single "_" ("wnv-iso_R2" -> "wnv_iso_r2"). The ONE place that
+# decides this: discover_qpcr_runs() uses it for params file names and the app uses it to name
+# the params file it writes, so the two always agree. Vectorised over `x` (a character vector).
+make_run_id <- function(x) {
+  x |>
+    stringr::str_to_lower() |>
+    stringr::str_replace_all("[^a-z0-9]+", "_")
+}
+
 #' Find the qPCR run configs in a config folder
 #'
 #' Every file named `params_<runid>.yaml` in `config_dir` is one run (one plate). Other
@@ -41,8 +51,7 @@ discover_qpcr_runs <- function(config_dir = "modules/quantstudio/config") {
     run_id = sorted_names |>
       stringr::str_remove("^params_") |>
       stringr::str_remove("\\.yaml$") |>
-      stringr::str_to_lower() |>
-      stringr::str_replace_all("[^a-z0-9]+", "_"),
+      make_run_id(),
     config_path = file.path(config_dir, sorted_names)
   )
 

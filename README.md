@@ -113,9 +113,10 @@ plate is rebuilt; plates that finished are skipped.
 To add a plate, add a `params_<runid>.yaml`: copy an existing one, give it a
 new `analysis_name` and `output_dir`, and point `results_file` and
 `platemap_file` at the new files. The next `tar_make()` builds it. A settings
-file downloaded from the Shiny app's bundle has the same format; save it in
-`modules/quantstudio/config/` as `params_<runid>.yaml` and edit its two file
-paths to where the files are on your machine.
+file downloaded from the Shiny app's bundle has the same format (it is already
+named `params_<analysis name>.yaml`); edit `results_file`, `platemap_file` and
+`output_dir` inside it (the app only knows the original file names), then save
+it in `modules/quantstudio/config/` and run `targets::tar_make()`.
 
 To remove a plate, delete its params file and then drop its old targets from
 the cache (its files in `output/` are left alone):

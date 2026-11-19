@@ -80,6 +80,16 @@ test_that("validate_qpcr_config checks input files and y_var", {
   expect_error(validate_qpcr_config(config), "y_var", class = "qpcr_config_error")
 })
 
+test_that("check_files = FALSE skips only the file-existence checks", {
+  config <- valid_test_config()
+  config$qpcr$results_file <- "no/such/file.xls"
+  config$qpcr$platemap_file <- NULL
+  expect_invisible(validate_qpcr_config(config, check_files = FALSE))
+  # Every other check still runs.
+  config$qpcr$figures$y_var <- "copies"
+  expect_error(validate_qpcr_config(config, check_files = FALSE), "y_var", class = "qpcr_config_error")
+})
+
 test_that("grouping_field_names keeps fields unless group is FALSE", {
   fields <- list(
     list(name = "plate", mode = "simple", pattern = "_p", group = FALSE),

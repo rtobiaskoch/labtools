@@ -112,7 +112,7 @@ test_that("without pandoc the html is skipped with one message and the bundle st
   )
   files <- zip::zip_list(zip_path)$filename
   expect_false(any(grepl("\\.html$", files)))
-  expect_true(all(c("timecourse.png", "overview.pdf", "wells.csv", "run.yaml") %in% files))
+  expect_true(all(c("timecourse.png", "overview.pdf", "wells.csv", "params_run.yaml") %in% files))
 })
 
 test_that("a failed copy of the html raises a classed error", {
@@ -134,7 +134,7 @@ test_that("export_run_bundle zips figures, tables, config, log and session info"
   analysis <- build_test_analysis()
   settings <- test_qpcr_settings("r1")
   plots <- make_qpcr_plots(analysis, settings)
-  config <- list(analysis_name = "t", qpcr = settings)
+  config <- list(analysis_name = "wnv-iso_R1", qpcr = settings)
   zip_path <- withr::local_tempfile(fileext = ".zip")
   expect_equal(export_run_bundle(analysis, plots, config,
                                  c(results = settings$results_file, platemap = settings$platemap_file),
@@ -142,7 +142,7 @@ test_that("export_run_bundle zips figures, tables, config, log and session info"
   expect_setequal(
     zip::zip_list(zip_path)$filename,
     c(paste0(rep(c("timecourse", "overview", "standard_curve"), each = 2), c(".png", ".pdf")),
-      "timecourse.html", "overview.html", "wells.csv", "replicate_summary.csv", "qc.csv", "run.yaml",
+      "timecourse.html", "overview.html", "wells.csv", "replicate_summary.csv", "qc.csv", "params_wnv_iso_r1.yaml",
       "run_log.yaml", "sessionInfo.txt")
   )
 })
@@ -160,4 +160,39 @@ test_that("export_run_bundle writes a relative zip_path at that location", {
   expect_true(file.exists("sub/rel.zip"))
   expect_true(file.exists(returned))
   expect_equal(basename(returned), "rel.zip")
+})
+
+test_that("the bundle's params file has the edit-me header and reads back as the same config", {
+  analysis <- build_test_analysis("r2")
+  settings <- test_qpcr_settings("r2")
+  settings$rules <- rules_from_config(settings$rules)          # the app's rules are a tibble
+  settings$results_file <- "my results.xls"; settings$platemap_file <- "my_platemap.csv"
+  config <- list(analysis_name = "Surv W26", output_dir = "output/quantstudio/Surv W26/", qpcr = settings)
+  plots <- list(overview = plot_sample_overview(analysis$wells))
+  zip_path <- withr::local_tempfile(fileext = ".zip")
+  testthat::local_mocked_bindings(pandoc_is_available = function() FALSE)
+  suppressMessages(export_run_bundle(analysis, plots, config, c(results = qpcr_fixture("r2_stdcurve.xls")),
+                                     list(run_name = "x"), zip_path))
+  unzipped <- withr::local_tempdir()
+  zip::unzip(zip_path, exdir = unzipped)
+  params_path <- file.path(unzipped, "params_surv_w26.yaml")        # name sanitised like a run id
+  expect_true(file.exists(params_path))
+  expect_false(file.exists(file.path(unzipped, "run.yaml")))
+  expect_equal(readLines(params_path)[[1]], paste(
+    "# Edit results_file, platemap_file and output_dir before saving this file in",
+    "modules/quantstudio/config/ and running targets::tar_make()"
+  ))
+  read_back <- yaml::read_yaml(params_path)
+  expect_equal(read_back$qpcr$results_file, "my results.xls")
+  expect_equal(read_back$output_dir, "output/quantstudio/Surv W26/")
+  expect_equal(rules_from_config(read_back$qpcr$rules), settings$rules)
+  # Booleans are written the way a person would type them, and read back as logicals.
+  expect_true(any(grepl("^    group: false$", readLines(params_path))))
+  expect_false(read_back$qpcr$fields[[1]]$group)
+})
+
+test_that("an analysis name with no letters or digits falls back to params_run.yaml", {
+  expect_equal(params_file_name(list(analysis_name = "---")), "params_run.yaml")
+  expect_equal(params_file_name(list()), "params_run.yaml")
+  expect_equal(params_file_name(list(analysis_name = "WNV iso")), "params_wnv_iso.yaml")
 })

@@ -9,6 +9,10 @@ test_that("params files become run ids", {
   expect_equal(basename(runs$config_path), c("params_iso-r1.yaml", "params_Surv W26.yaml"))
 })
 
+test_that("make_run_id turns an analysis name into a run id", {
+  expect_equal(make_run_id(c("wnv-iso_R2", "Surv W26", "a--b")), c("wnv_iso_r2", "surv_w26", "a_b"))
+})
+
 test_that("colliding run ids and empty folders are errors", {
   d <- withr::local_tempdir(); file.create(file.path(d, c("params_a-1.yaml", "params_a_1.yaml")))
   expect_error(discover_qpcr_runs(d), "a_1", class = "qpcr_config_error")

@@ -4,12 +4,15 @@
 \alias{write_run_config}
 \title{Write the run config as YAML}
 \usage{
-write_run_config(config, path)
+write_run_config(config, path, header = NULL)
 }
 \arguments{
 \item{config}{Named list, the run config.}
 
 \item{path}{File path to write.}
+
+\item{header}{`NULL`, or a character vector written as `# ` comment lines at the top of
+the file (e.g. what the user must edit before running it).}
 }
 \value{
 `path`.

@@ -66,9 +66,11 @@ build_qpcr_run_log <- function(config, input_paths, qs_metadata, curve_status,
 #'
 #' @param config Named list, the run config.
 #' @param path File path to write.
+#' @param header `NULL`, or a character vector written as `# ` comment lines at the top of
+#'   the file (e.g. what the user must edit before running it).
 #' @return `path`.
 #' @export
-write_run_config <- function(config, path) {
+write_run_config <- function(config, path, header = NULL) {
   # Turn a rules tibble into one named list per row; leave a list of maps as it is.
   # `config` itself is not modified: `purrr::modify_in()` returns a copy.
   if (is.data.frame(config$qpcr$rules)) {
@@ -80,8 +82,28 @@ write_run_config <- function(config, path) {
     )
     config <- purrr::modify_in(config, list("qpcr", "rules"), function(rules) rule_rows)
   }
-  yaml::write_yaml(config, path)
+  # The comment lines (if any) go first; yaml::as.yaml() gives the same text write_yaml() would,
+  # except that TRUE/FALSE are written as true/false (not yes/no) like the other config files.
+  header_lines <- if (is.null(header)) character() else paste0("# ", header)
+  config_text <- yaml::as.yaml(config, handlers = list(logical = yaml::verbatim_logical))
+  writeLines(c(header_lines, config_text), path)
   path
+}
+
+# The comment at the top of the params file inside a bundle (what to edit before tar_make()).
+qpcr_params_header <- paste(
+  "Edit results_file, platemap_file and output_dir before saving this file in",
+  "modules/quantstudio/config/ and running targets::tar_make()"
+)
+
+# File name of the run config inside a bundle: params_<run id>.yaml, the name the pipeline
+# looks for (see discover_qpcr_runs()). `config$analysis_name` is turned into a run id; a
+# missing name, or one with no letters or digits, gives "run".
+params_file_name <- function(config) {
+  run_id <- make_run_id(config$analysis_name %||% "")
+  # An id made only of "_" (e.g. from "---") carries no information, so it is replaced too.
+  if (!grepl("[a-z0-9]", run_id)) run_id <- "run"
+  paste0("params_", run_id, ".yaml")
 }
 
 #' Save plots and tables to a directory
@@ -200,12 +222,15 @@ save_self_contained_widget <- function(widget, html_path) {
 #'
 #' The zip holds the figures (png + pdf), the interactive `timecourse.html` and
 #' `overview.html` (see [save_qpcr_outputs()]), `wells.csv`, `replicate_summary.csv`,
-#' `qc.csv`, `run.yaml` (the config), `run_log.yaml` and `sessionInfo.txt`. Files are
-#' staged in a fresh temporary directory, never in the project tree.
+#' `qc.csv`, `params_<analysis name>.yaml` (the config, named like the params files the
+#' pipeline reads, with a comment saying which paths to edit; see [discover_qpcr_runs()]),
+#' `run_log.yaml` and `sessionInfo.txt`. Files are staged in a fresh temporary directory,
+#' never in the project tree.
 #'
 #' @param analysis List with `wells`, `qc`, `curve_status` and `summary` tibbles.
 #' @param plots Named list of ggplot objects (`timecourse`, `overview`, `standard_curve`).
-#' @param config Named list, the run config (`config$qpcr$figures` sets the figure size).
+#' @param config Named list, the run config (`config$qpcr$figures` sets the figure size;
+#'   `config$analysis_name` names the params file).
 #' @param input_paths Named character vector of input files (see [build_qpcr_run_log()]).
 #' @param qs_metadata QuantStudio run metadata list.
 #' @param zip_path Where to write the zip (a relative path is relative to the working
@@ -225,7 +250,8 @@ export_run_bundle <- function(analysis, plots, config, input_paths, qs_metadata,
   output_paths <- save_qpcr_outputs(plots, tables, staging_dir, config$qpcr$figures,
                                     analysis = analysis, qpcr = config$qpcr)
 
-  config_path <- write_run_config(config, file.path(staging_dir, "run.yaml"))
+  config_path <- write_run_config(config, file.path(staging_dir, params_file_name(config)),
+                                   header = qpcr_params_header)
 
   run_log <- build_qpcr_run_log(config, input_paths, qs_metadata, analysis$curve_status)
   log_path <- file.path(staging_dir, "run_log.yaml")
