@@ -67,10 +67,9 @@ qpcr_run_targets <- function(run_id, config_path) {
   name_of <- function(step) paste0("quantstudio_", step, "_", run_id)
   # The same name as a symbol, to place inside a command with bquote(.(ref("config"))).
   ref <- function(step) as.symbol(name_of(step))
-  # One target of this run. format = NULL keeps the targets default ("rds").
-  step_target <- function(step, command, format = NULL) {
-    targets::tar_target_raw(name_of(step), command,
-                            format = format %||% targets::tar_option_get("format"))
+  # One target of this run; `format` defaults to the targets default ("rds").
+  step_target <- function(step, command, format = targets::tar_option_get("format")) {
+    targets::tar_target_raw(name_of(step), command, format = format)
   }
 
   list(
