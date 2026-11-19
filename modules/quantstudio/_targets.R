@@ -1,134 +1,172 @@
 # modules/quantstudio/_targets.R -- QuantStudio qPCR pipeline targets
 #
-# Defines quantstudio_targets(), a function returning a list of tar_target objects
-# (sourced by the top-level _targets.R). Target names are prefixed with 'quantstudio_'
-# to avoid collisions with other modules.
+# Defines quantstudio_targets(), a function returning a flat list of tar_target objects
+# (sourced by the top-level _targets.R). This file only defines functions: sourcing it has
+# no side effects, and every call into targets is namespaced (no library()).
 #
-# The run is driven by modules/quantstudio/config/run.yaml, merged over
-# modules/quantstudio/config/default.yaml. To analyse another plate, copy its
-# params_<runid>.yaml over run.yaml (no environment variables: targets cannot track them).
+# One branch of targets per plate: every modules/quantstudio/config/params_<runid>.yaml
+# (found by discover_qpcr_runs() in R/qpcr_runs.R) gets its own copy of every step, named
+# quantstudio_<step>_<run_id> (params_iso-r1.yaml -> quantstudio_config_iso_r1, ...). Each
+# run config is merged over the shared default.yaml. A run's targets depend only on that
+# run's own targets and on the shared quantstudio_defaults_file, so editing one params
+# file re-runs only that plate. run.yaml is no longer read.
+#   targets::tar_make()                                            # every plate
+#   targets::tar_make(names = tidyselect::ends_with("_iso_r1"))    # one plate
+# No environment variables are used: targets cannot track them.
 #
 # The functions used here live in R/ (the labtools package); the steps mirror
 # analyse_qpcr_run() and make_qpcr_plots() in R/qpcr_config.R, split into separate
 # targets so a change re-runs only the steps downstream of it.
 # (modules/quantstudio/R/ held placeholder stubs and is no longer sourced.)
+#
+# How the per-run targets are built: targets::tar_target_raw() takes the target name as a
+# string and the command as an R expression. bquote() fills `.(x)` placeholders in that
+# expression, and as.symbol() turns an upstream target's name into a symbol, so
+# bquote(f(.(as.symbol("quantstudio_config_iso_r1")))) becomes the call
+# f(quantstudio_config_iso_r1) -- exactly what tar_target() would have captured.
 
-quantstudio_targets <- function() {
+# All targets of the module: the shared defaults file, every run's branch, and one check
+# that no two runs write to the same output folder.
+# config_dir: folder holding default.yaml and the params_<runid>.yaml files.
+quantstudio_targets <- function(config_dir = "modules/quantstudio/config") {
+  # One row per params file: run_id (target-name suffix) and config_path.
+  runs <- discover_qpcr_runs(config_dir)
+
+  # Shared by every run (one target): editing default.yaml re-runs every plate.
+  defaults_target <- targets::tar_target_raw(
+    "quantstudio_defaults_file",
+    file.path(config_dir, "default.yaml"),
+    format = "file"
+  )
+
+  # Every run's validated config, as a named call list(iso_r1 = quantstudio_config_iso_r1,
+  # ...), so check_unique_output_dirs() can name the runs that clash.
+  # `..()` with splice = TRUE inserts each list element as one (named) argument.
+  config_symbols <- rlang::set_names(
+    purrr::map(paste0("quantstudio_config_", runs$run_id), as.symbol),
+    runs$run_id
+  )
+  output_dirs_check <- targets::tar_target_raw(
+    "quantstudio_output_dirs_check",
+    bquote(check_unique_output_dirs(list(..(config_symbols))), splice = TRUE)
+  )
+
+  # map2() gives one list of targets per run; list_flatten() makes it one flat list.
+  run_targets <- purrr::map2(runs$run_id, runs$config_path, qpcr_run_targets) |>
+    purrr::list_flatten()
+
+  c(list(defaults_target), run_targets, list(output_dirs_check))
+}
+
+# The targets for one run (one plate): the same steps as analyse_qpcr_run() +
+# make_qpcr_plots() + save_qpcr_outputs() + the run log, every name suffixed with run_id.
+# run_id:      suffix from discover_qpcr_runs(), e.g. "iso_r1".
+# config_path: that run's params_<runid>.yaml.
+qpcr_run_targets <- function(run_id, config_path) {
+  # Target name for one step of this run, e.g. name_of("config") -> "quantstudio_config_iso_r1".
+  name_of <- function(step) paste0("quantstudio_", step, "_", run_id)
+  # The same name as a symbol, to place inside a command with bquote(.(ref("config"))).
+  ref <- function(step) as.symbol(name_of(step))
+  # One target of this run. format = NULL keeps the targets default ("rds").
+  step_target <- function(step, command, format = NULL) {
+    targets::tar_target_raw(name_of(step), command,
+                            format = format %||% targets::tar_option_get("format"))
+  }
+
   list(
     # ---- tracked input files (format = "file": editing a file re-runs what uses it) ----
-    targets::tar_target(quantstudio_config_file, "modules/quantstudio/config/run.yaml",
-                        format = "file"),
-    targets::tar_target(quantstudio_defaults_file, "modules/quantstudio/config/default.yaml",
-                        format = "file"),
+    step_target("config_file", config_path, format = "file"),
 
-    # Run config: run.yaml merged over default.yaml, then checked (input files exist, rules,
-    # name patterns and figure settings are valid) before anything is read.
-    targets::tar_target(
-      quantstudio_config,
-      validate_qpcr_config(load_config(quantstudio_config_file, quantstudio_defaults_file))
-    ),
+    # Run config: params_<runid>.yaml merged over default.yaml, then checked (input files
+    # exist, rules, name patterns and figure settings are valid) before anything is read.
+    step_target("config", bquote(
+      validate_qpcr_config(load_config(.(ref("config_file")), quantstudio_defaults_file))
+    )),
 
     # Paths come from the config; as file targets, edits to the files themselves re-run
     # the readers.
-    targets::tar_target(quantstudio_results_file, quantstudio_config$qpcr$results_file,
-                        format = "file"),
-    targets::tar_target(quantstudio_platemap_file, quantstudio_config$qpcr$platemap_file,
-                        format = "file"),
-    # The rules preset is only used when run.yaml has no `rules:`, but tracking it keeps
-    # preset edits from being missed.
-    targets::tar_target(
-      quantstudio_rules_preset_file,
-      resolve_rules_preset_path(quantstudio_config$qpcr$rules_preset),
-      format = "file"
-    ),
+    step_target("results_file", bquote(.(ref("config"))$qpcr$results_file), format = "file"),
+    step_target("platemap_file", bquote(.(ref("config"))$qpcr$platemap_file), format = "file"),
+    # The rules preset is only used when the run config has no `rules:`, but tracking it
+    # keeps preset edits from being missed.
+    step_target("rules_preset_file",
+                bquote(resolve_rules_preset_path(.(ref("config"))$qpcr$rules_preset)),
+                format = "file"),
 
     # ---- read and prepare wells ----
-    # The one setting the reader needs, as its own small target: when another part of
-    # run.yaml changes (e.g. a rule), this target re-runs but returns the same value, so
+    # The one setting the reader needs, as its own small target: when another part of the
+    # run config changes (e.g. a rule), this target re-runs but returns the same value, so
     # targets skips re-reading the results file.
-    targets::tar_target(quantstudio_require_amp,
-                        quantstudio_config$qpcr$detection$require_amp),
-    targets::tar_target(
-      quantstudio_results,
-      read_quantstudio_results(quantstudio_results_file, require_amp = quantstudio_require_amp)
-    ),
-    targets::tar_target(quantstudio_metadata, read_quantstudio_metadata(quantstudio_results_file)),
-    targets::tar_target(quantstudio_platemap, read_platemap(quantstudio_platemap_file)),
-    targets::tar_target(quantstudio_wells, join_platemap(quantstudio_results, quantstudio_platemap)),
-    targets::tar_target(
-      quantstudio_rules,
-      resolve_qpcr_rules(quantstudio_config$qpcr, preset_path = quantstudio_rules_preset_file)
-    ),
-    targets::tar_target(
-      quantstudio_classified,
-      classify_samples(quantstudio_wells, quantstudio_rules,
-                       ignore_case = quantstudio_config$qpcr$ignore_case)
-    ),
-    targets::tar_target(
-      quantstudio_parsed,
-      parse_name_fields(quantstudio_classified, quantstudio_config$qpcr$timepoint,
-                        fields = quantstudio_config$qpcr$fields %||% list(),
-                        ignore_case = quantstudio_config$qpcr$ignore_case)
-    ),
+    step_target("require_amp", bquote(.(ref("config"))$qpcr$detection$require_amp)),
+    step_target("results", bquote(
+      read_quantstudio_results(.(ref("results_file")), require_amp = .(ref("require_amp")))
+    )),
+    step_target("metadata", bquote(read_quantstudio_metadata(.(ref("results_file"))))),
+    step_target("platemap", bquote(read_platemap(.(ref("platemap_file"))))),
+    step_target("wells", bquote(join_platemap(.(ref("results")), .(ref("platemap"))))),
+    step_target("rules", bquote(
+      resolve_qpcr_rules(.(ref("config"))$qpcr, preset_path = .(ref("rules_preset_file")))
+    )),
+    step_target("classified", bquote(
+      classify_samples(.(ref("wells")), .(ref("rules")),
+                       ignore_case = .(ref("config"))$qpcr$ignore_case)
+    )),
+    step_target("parsed", bquote(
+      parse_name_fields(.(ref("classified")), .(ref("config"))$qpcr$timepoint,
+                        fields = .(ref("config"))$qpcr$fields %||% list(),
+                        ignore_case = .(ref("config"))$qpcr$ignore_case)
+    )),
 
     # ---- QC, standard curve and replicate summary ----
-    targets::tar_target(quantstudio_qc, check_run_qc(quantstudio_parsed)),
-    targets::tar_target(
-      quantstudio_curve_status,
-      assess_standard_curve(quantstudio_parsed,
-                            min_detected = quantstudio_config$qpcr$standards$min_detected)
-    ),
-    targets::tar_target(
-      quantstudio_summary,
-      summarise_replicates(quantstudio_parsed,
-                           field_names = grouping_field_names(quantstudio_config$qpcr$fields))
-    ),
+    step_target("qc", bquote(check_run_qc(.(ref("parsed"))))),
+    step_target("curve_status", bquote(
+      assess_standard_curve(.(ref("parsed")),
+                            min_detected = .(ref("config"))$qpcr$standards$min_detected)
+    )),
+    step_target("summary", bquote(
+      summarise_replicates(.(ref("parsed")),
+                           field_names = grouping_field_names(.(ref("config"))$qpcr$fields))
+    )),
     # The same list analyse_qpcr_run() returns, so make_qpcr_plots() can be reused.
-    targets::tar_target(
-      quantstudio_analysis,
-      list(wells = quantstudio_parsed, qc = quantstudio_qc,
-           curve_status = quantstudio_curve_status, summary = quantstudio_summary)
-    ),
+    step_target("analysis", bquote(
+      list(wells = .(ref("parsed")), qc = .(ref("qc")),
+           curve_status = .(ref("curve_status")), summary = .(ref("summary")))
+    )),
 
     # ---- figures ----
-    targets::tar_target(quantstudio_plots, make_qpcr_plots(quantstudio_analysis,
-                                                           quantstudio_config$qpcr)),
-    targets::tar_target(quantstudio_plot_timecourse, quantstudio_plots$timecourse),
-    targets::tar_target(quantstudio_plot_overview, quantstudio_plots$overview),
-    targets::tar_target(quantstudio_plot_stdcurve, quantstudio_plots$standard_curve),
+    step_target("plots", bquote(make_qpcr_plots(.(ref("analysis")), .(ref("config"))$qpcr))),
+    step_target("plot_timecourse", bquote(.(ref("plots"))$timecourse)),
+    step_target("plot_overview", bquote(.(ref("plots"))$overview)),
+    step_target("plot_stdcurve", bquote(.(ref("plots"))$standard_curve)),
 
     # ---- outputs (png + pdf per figure, csv per table, interactive html) and the run log ----
-    targets::tar_target(
-      quantstudio_outputs,
+    step_target("outputs", bquote(
       save_qpcr_outputs(
-        plots = list(timecourse = quantstudio_plot_timecourse,
-                     overview = quantstudio_plot_overview,
-                     standard_curve = quantstudio_plot_stdcurve),
-        tables = list(wells = quantstudio_parsed, replicate_summary = quantstudio_summary,
-                      qc = quantstudio_qc),
-        out_dir = quantstudio_config$output_dir,
-        figures = quantstudio_config$qpcr$figures,
+        plots = list(timecourse = .(ref("plot_timecourse")),
+                     overview = .(ref("plot_overview")),
+                     standard_curve = .(ref("plot_stdcurve"))),
+        tables = list(wells = .(ref("parsed")), replicate_summary = .(ref("summary")),
+                      qc = .(ref("qc"))),
+        out_dir = .(ref("config"))$output_dir,
+        figures = .(ref("config"))$qpcr$figures,
         # With these the timecourse.html and overview.html (plotly) are written too.
-        analysis = quantstudio_analysis,
-        qpcr = quantstudio_config$qpcr
-      ),
-      format = "file"
-    ),
-    targets::tar_target(
-      quantstudio_run_log,
+        analysis = .(ref("analysis")),
+        qpcr = .(ref("config"))$qpcr
+      )
+    ), format = "file"),
+    step_target("run_log", bquote(
       log_run_metadata(
-        quantstudio_config,
-        output_path = quantstudio_outputs,
-        log_dir = file.path(quantstudio_config$output_dir, "logs"),
+        .(ref("config")),
+        output_path = .(ref("outputs")),
+        log_dir = file.path(.(ref("config"))$output_dir, "logs"),
         extra = build_qpcr_run_log(
-          quantstudio_config,
-          input_paths = c(results = quantstudio_results_file,
-                          platemap = quantstudio_platemap_file),
-          qs_metadata = quantstudio_metadata,
-          curve_status = quantstudio_curve_status
+          .(ref("config")),
+          input_paths = c(results = .(ref("results_file")),
+                          platemap = .(ref("platemap_file"))),
+          qs_metadata = .(ref("metadata")),
+          curve_status = .(ref("curve_status"))
         )
-      ),
-      format = "file"
-    )
+      )
+    ), format = "file")
   )
 }

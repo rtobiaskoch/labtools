@@ -1,5 +1,5 @@
 # quantstudio/config/default.yaml -- Module defaults for QuantStudio qPCR runs.
-# A run config (run.yaml / params_<runid>.yaml) is merged over this file by load_config()
+# Each run config (params_<runid>.yaml, one per plate) is merged over this file by load_config()
 # (utils::modifyList). Keep ONLY scalars and named maps here: modifyList cannot merge
 # lists of items, so `rules:` and `fields:` are deliberately absent. A run that has no
 # `rules:` uses the preset in `rules_preset`; a run that lists `rules:` uses exactly that

@@ -1,5 +1,6 @@
 # params_iso-r1.yaml -- WNV isolate run R1 (standard-curve run; stocks and days).
-# Run it by copying this file to run.yaml, then targets::tar_make().
+# Built by targets::tar_make() (targets ending in _iso_r1). This plate alone:
+#   targets::tar_make(names = tidyselect::ends_with("_iso_r1"))
 # Merged over default.yaml; no `rules:` key, so the rules come from `rules_preset`.
 
 analysis_name: "wnv-s_iso_R1"

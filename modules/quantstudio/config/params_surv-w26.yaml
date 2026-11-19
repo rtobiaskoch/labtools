@@ -1,6 +1,7 @@
 # params_surv-w26.yaml -- Mosquito-pool surveillance plate, 2026 week 26, plate 1
 # (classic export, duplex; no timepoints in the names, so the timecourse is a placeholder).
-# Run it by copying this file to run.yaml, then targets::tar_make().
+# Built by targets::tar_make() (targets ending in _surv_w26). This plate alone:
+#   targets::tar_make(names = tidyselect::ends_with("_surv_w26"))
 # Merged over default.yaml; no `rules:` key, so the rules come from `rules_preset`.
 
 analysis_name: "ss-y2026-w26-p1"

@@ -45,49 +45,74 @@ targets::tar_visnetwork(names = tidyselect::starts_with("quantstudio_"))
 To leave a module out of `tar_make()` completely, remove its line from the
 `c(...)` call at the bottom of `_targets.R`.
 
-### Run with a specific config
+### Run every plate, or one plate
 
-Each module runs from **one active config file**,
-`modules/<module>/config/run.yaml`, which is merged over that module's
-`default.yaml`. The pipeline tracks `run.yaml` as a file. Changing it, or any
-input file it points to, re-runs only the steps that depend on what changed.
-Settings are not passed through environment variables, because targets cannot
-track them.
-
-Each saved run is kept as `params_<runid>.yaml`. To run one, copy it over
-`run.yaml`, then run `tar_make()`:
+Each plate (qPCR run) has its own config file,
+`modules/quantstudio/config/params_<runid>.yaml`, merged over the module's
+`default.yaml`. The pipeline finds every `params_*.yaml` in that folder and
+builds a separate copy of every step for each one. Target names end in the
+run id: the file name without `params_` and `.yaml`, lower-cased, with
+anything other than letters and digits replaced by `_`
+(`params_iso-r1.yaml` -> `quantstudio_config_iso_r1`, ...,
+`quantstudio_outputs_iso_r1`). Settings are not passed through environment
+variables, because targets cannot track them.
 
 ```r
-config_dir <- "modules/quantstudio/config"
+# Runs (plates) the pipeline will build, and the config file of each
+labtools::discover_qpcr_runs("modules/quantstudio/config")
+#> # A tibble: 3 × 2
+#>   run_id   config_path
+#>   <chr>    <chr>
+#> 1 iso_r1   modules/quantstudio/config/params_iso-r1.yaml
+#> 2 iso_r2   modules/quantstudio/config/params_iso-r2.yaml
+#> 3 surv_w26 modules/quantstudio/config/params_surv-w26.yaml
 
-# Saved run configs available for this module
-list.files(config_dir, pattern = "^params_.*\\.yaml$")
-#> "params_iso-r1.yaml" "params_iso-r2.yaml" "params_surv-w26.yaml"
+# Build every plate
+targets::tar_make()
 
-# Make the R1 isolate plate the active run, then build it
-file.copy(file.path(config_dir, "params_iso-r1.yaml"),
-          file.path(config_dir, "run.yaml"), overwrite = TRUE)
-targets::tar_make(names = tidyselect::starts_with("quantstudio_"))
+# Build one plate (the R1 isolate run)
+targets::tar_make(names = tidyselect::ends_with("_iso_r1"))
+
+# What would re-run for that plate, without running it
+targets::tar_outdated(names = tidyselect::ends_with("_iso_r1"))
 ```
 
-Outputs go to the `output_dir` set in that config, for example
-`output/quantstudio/wnv-s_iso_R1/`. Each run therefore keeps its own figures,
-CSVs and `logs/run_*.yaml`, even though the targets cache in `_targets/` only
-holds the most recent run. Besides the png/pdf figures each run writes
+Each plate keeps its own cache in `_targets/`. Editing one params file, or an
+input file it points to, re-runs only that plate's steps; editing
+`default.yaml` re-runs every plate. Choose run ids that do not end in another
+run's id (e.g. `r1` and `iso_r1`), or `ends_with("_r1")` selects both.
+
+Outputs go to the `output_dir` set in each config, for example
+`output/quantstudio/wnv-s_iso_R1/`, so each plate keeps its own figures, CSVs
+and `logs/run_*.yaml`. Two configs with the same `output_dir` stop the
+pipeline (target `quantstudio_output_dirs_check`), as do two file names that
+give the same run id. Besides the png/pdf figures each run writes
 self-contained `timecourse.html` and `overview.html` (hover a point to see the
 sample name, well, timepoint, plate and Cq). The timecourse is coloured by sample
 (`figures: colour: base_name`); non-detects are drawn at `figures: nd_cq` (default 40)
 for display only. A name field with `group: false` (e.g. the plate `_p1`) is parsed
 and shown on hover but never splits a sample.
 
-To set up a new plate, copy an existing `params_*.yaml`, give it a new
-`analysis_name` and `output_dir`, and point `results_file` and `platemap_file`
-at the new files. A `run.yaml` downloaded from the Shiny app's bundle has the
-same format; edit its two file paths to where the files are on your machine.
+To add a plate, add a `params_<runid>.yaml`: copy an existing one, give it a
+new `analysis_name` and `output_dir`, and point `results_file` and
+`platemap_file` at the new files. The next `tar_make()` builds it. A settings
+file downloaded from the Shiny app's bundle has the same format; save it in
+`modules/quantstudio/config/` as `params_<runid>.yaml` and edit its two file
+paths to where the files are on your machine.
+
+To remove a plate, delete its params file and then drop its old targets from
+the cache (its files in `output/` are left alone):
+
+```r
+targets::tar_prune()
+```
+
+`run.yaml` is no longer used by the pipeline (it is not a `params_*.yaml`
+file, so it is ignored) and can be deleted.
 
 ### Run one config without the pipeline
 
-You can analyse a config interactively without changing `run.yaml`:
+You can analyse a config interactively, outside `tar_make()`:
 
 ```r
 devtools::load_all(".")
