@@ -61,12 +61,23 @@ test_that("two params files sharing an output_dir stop the pipeline definition",
   expect_error(quantstudio_targets(d), "iso_r1.*iso_r2", class = "qpcr_config_error")
 })
 
+test_that("classification and name parsing are ONE target using the app's classify_and_parse_wells()", {
+  source(test_path("../../modules/quantstudio/_targets.R"), local = TRUE)
+  tl <- quantstudio_targets(local_run_config_dir(c("a" = "out/a")))
+  nm <- target_names(tl)
+  expect_false(any(c("quantstudio_classified_a", "quantstudio_rules_a") %in% nm))
+  parsed <- tl[[which(nm == "quantstudio_parsed_a")]]
+  expect_match(paste(deparse(parsed$command$expr), collapse = " "), "classify_and_parse_wells", fixed = TRUE)
+  # The tracked preset file still feeds it, so editing the preset re-runs the plate.
+  expect_true(all(c("quantstudio_wells_a", "quantstudio_rules_preset_file_a") %in% parsed$deps))
+})
+
 test_that("a failing plate does not stop the other plates", {
   source(test_path("../../modules/quantstudio/_targets.R"), local = TRUE)
   tl <- quantstudio_targets(local_run_config_dir(c("a" = "out/a", "b" = "out/b")))
   nm <- target_names(tl)
   per_run <- tl[grepl("_(a|b)$", nm)]
-  expect_length(per_run, 2 * 24)
+  expect_length(per_run, 2 * 22)
   expect_true(all(vapply(per_run, function(t) t$settings$error, character(1)) == "continue"))
 })
 
@@ -78,4 +89,33 @@ test_that("the shipped config folder builds three suffixed copies of each step",
                     "quantstudio_summary_surv_w26") %in% nm))
   r1 <- tl[[which(nm == "quantstudio_summary_iso_r1")]]
   expect_false(any(grepl("_iso_r2$|_surv_w26$", r1$deps)))   # no cross-run dependencies
+})
+
+test_that("the pipeline's tables equal analyse_qpcr_run() for the same params file", {
+  skip_if_not_installed("targets")
+  # The interactive html is not the point here (and needs pandoc).
+  testthat::local_mocked_bindings(pandoc_is_available = function() FALSE)
+  targets_file <- normalizePath(test_path("../../modules/quantstudio/_targets.R"))
+  defaults_file <- normalizePath(test_path("../../modules/quantstudio/config/default.yaml"))
+  work_dir <- withr::local_tempdir()
+  config_dir <- file.path(work_dir, "config"); dir.create(config_dir)
+  file.copy(defaults_file, config_dir)
+  yaml::write_yaml(list(analysis_name = "r1", output_dir = file.path(work_dir, "out"),
+                        qpcr = list(results_file = normalizePath(qpcr_fixture("r1_stdcurve.xls")),
+                                    platemap_file = normalizePath(qpcr_fixture("r1_platemap.csv")))),
+                   file.path(config_dir, "params_r1.yaml"))
+  # What a script (or the app's analysis) gives for the same merged config.
+  cfg <- validate_qpcr_config(load_config(file.path(config_dir, "params_r1.yaml"), file.path(config_dir, "default.yaml")))
+  expected <- suppressMessages(analyse_qpcr_run(cfg$qpcr$results_file, cfg$qpcr$platemap_file, cfg$qpcr))
+
+  withr::local_dir(work_dir)
+  writeLines(c(paste0("source(", deparse(targets_file), ")"),
+               paste0("quantstudio_targets(", deparse(config_dir), ")")), "_targets.R")
+  # In this R session (callr_function = NULL), so the loaded labtools and the mock are used.
+  suppressMessages(targets::tar_make(callr_function = NULL, reporter = "silent"))
+  expect_length(targets::tar_errored(), 0)
+  expect_equal(targets::tar_read(quantstudio_summary_r1), expected$summary)
+  expect_equal(targets::tar_read(quantstudio_wells_gated_r1), expected$wells)
+  expect_equal(targets::tar_read(quantstudio_qc_r1), expected$qc)
+  expect_equal(targets::tar_read(quantstudio_curve_status_r1), expected$curve_status)
 })

@@ -112,17 +112,12 @@ qpcr_run_targets <- function(run_id, config_path) {
     step_target("metadata", bquote(read_quantstudio_metadata(.(ref("results_file"))))),
     step_target("platemap", bquote(read_platemap(.(ref("platemap_file"))))),
     step_target("wells", bquote(join_platemap(.(ref("results")), .(ref("platemap"))))),
-    step_target("rules", bquote(
-      resolve_qpcr_rules(.(ref("config"))$qpcr, preset_path = .(ref("rules_preset_file")))
-    )),
-    step_target("classified", bquote(
-      classify_samples(.(ref("wells")), .(ref("rules")),
-                       ignore_case = .(ref("config"))$qpcr$ignore_case)
-    )),
+    # Rules (from the config, or the tracked preset file), classification and name parsing in
+    # ONE step: the same classify_and_parse_wells() that analyse_qpcr_run() and the app use,
+    # so the three paths cannot drift apart.
     step_target("parsed", bquote(
-      parse_name_fields(.(ref("classified")), .(ref("config"))$qpcr$timepoint,
-                        fields = .(ref("config"))$qpcr$fields %||% list(),
-                        ignore_case = .(ref("config"))$qpcr$ignore_case)
+      classify_and_parse_wells(.(ref("wells")), .(ref("config"))$qpcr,
+                               preset_path = .(ref("rules_preset_file")))
     )),
 
     # ---- QC, standard curve and replicate summary ----

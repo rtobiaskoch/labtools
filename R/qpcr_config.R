@@ -366,18 +366,21 @@ resolve_qpcr_rules <- function(qpcr, preset_path = NULL) {
 
 #' Classify wells with a run's rules, then parse timepoints and name fields
 #'
-#' The one place where the rules and name settings of a run are applied to wells. Both
-#' [analyse_qpcr_run()] and the Shiny app call it, so they cannot drift apart.
+#' The one place where the rules and name settings of a run are applied to wells.
+#' [analyse_qpcr_run()], the Shiny app and the targets pipeline all call it, so they cannot
+#' drift apart.
 #'
 #' @param wells Tibble from [join_platemap()] (reader output with a `sample_name` column).
 #' @param qpcr The `qpcr` block of a run config (uses `rules`/`rules_preset`, `ignore_case`,
 #'   `timepoint` and `fields`; a missing `fields` means no name fields).
+#' @param preset_path Path of the rules preset, passed on to [resolve_qpcr_rules()]. The
+#'   pipeline passes its tracked preset file; `NULL` (default) uses `qpcr$rules_preset`.
 #' @return `wells` with `sample_type`, `role`, `base_name` and the timepoint and field
 #'   columns added (see [classify_samples()] and [parse_name_fields()]).
 #' @export
-classify_and_parse_wells <- function(wells, qpcr) {
+classify_and_parse_wells <- function(wells, qpcr, preset_path = NULL) {
   wells |>
-    classify_samples(resolve_qpcr_rules(qpcr), ignore_case = qpcr$ignore_case) |>
+    classify_samples(resolve_qpcr_rules(qpcr, preset_path = preset_path), ignore_case = qpcr$ignore_case) |>
     parse_name_fields(qpcr$timepoint, qpcr$fields %||% list(), ignore_case = qpcr$ignore_case)
 }
 
@@ -403,7 +406,7 @@ analyse_qpcr_run <- function(results_path, platemap_path, qpcr) {
 
   # The same chain the targets pipeline runs as separate targets
   # (modules/quantstudio/_targets.R): read -> join -> classify -> parse. The last two
-  # steps are shared with the app through classify_and_parse_wells().
+  # steps are shared with the app and the pipeline through classify_and_parse_wells().
   wells_parsed <- results_path |>
     read_quantstudio_results(require_amp = qpcr$detection$require_amp) |>
     join_platemap(read_platemap(platemap_path)) |>
