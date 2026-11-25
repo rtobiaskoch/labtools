@@ -13,7 +13,10 @@
 # key by key (what we want for `timepoint`, `standards`, ...) but cannot merge lists of
 # items, so `rules` and `fields` from the
 # upload replace the defaults wholesale: a run's own rules are never mixed with the preset.
-# `base` is from qpcr_default_settings(); `uploaded` is a qpcr list or NULL.
+# An upload that names its own `rules_preset` but has no `rules` gets NO rules here, so the
+# preset it names is used (see fill_preset_rules()), exactly as the pipeline does with that
+# params file (default.yaml has no `rules`, so resolve_qpcr_rules() reads the preset).
+# `base` is from qpcr_default_settings(); `uploaded` is a qpcr list or NULL. Pure: no file is read.
 merge_uploaded_settings <- function(base, uploaded) {
   if (is.null(uploaded)) {
     return(base)
@@ -23,7 +26,24 @@ merge_uploaded_settings <- function(base, uploaded) {
   # Replace (not merge) the two list-of-items keys when the upload has them.
   replacements <- uploaded[intersect(array_keys, names(uploaded))]
   merged[names(replacements)] <- replacements
+  if ("rules_preset" %in% names(uploaded) && !"rules" %in% names(uploaded)) {
+    merged$rules <- NULL # the default rules came from the DEFAULT preset; drop them
+  }
   merged
+}
+
+# Settings with `rules` as a list of rule maps: unchanged when they have rules, else the rules
+# read from their `rules_preset` (the same lookup as the pipeline: qpcr_rule_list() ->
+# resolve_rules_preset_path(), working directory first, then the installed package).
+# `qpcr` is a qpcr settings list, e.g. from merge_uploaded_settings(). Errors (class
+# qpcr_config_error) when the preset cannot be found; the app only calls it on settings that
+# passed check_uploaded_settings(), which reports that problem instead.
+fill_preset_rules <- function(qpcr) {
+  if (!is.null(qpcr[["rules"]])) {
+    return(qpcr)
+  }
+  qpcr$rules <- qpcr_rule_list(qpcr)
+  qpcr
 }
 
 # Check the settings an uploaded run config would give, WITHOUT looking for its files (the
@@ -197,7 +217,8 @@ qpcr_app_server <- function(input, output, session,
   # Defaults, with the keys of an uploaded run config (if any, and only if it is valid) laid over them.
   settings <- shiny::reactive({
     if (is.na(config_problem())) {
-      merge_uploaded_settings(default_settings, uploaded()$qpcr)
+      # fill_preset_rules(): an upload naming its own rules_preset (and no rules) uses that preset.
+      fill_preset_rules(merge_uploaded_settings(default_settings, uploaded()$qpcr))
     } else {
       default_settings
     }

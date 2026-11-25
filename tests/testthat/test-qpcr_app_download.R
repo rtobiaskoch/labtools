@@ -145,6 +145,57 @@ test_that("merge_uploaded_settings keeps an explicit null (facet: ~) instead of 
   expect_equal(merged$figures$y_var, "cq")                    # untouched keys keep the defaults
 })
 
+test_that("an upload with its own rules_preset and no rules drops the default rules (preset is used)", {
+  base <- qpcr_default_settings(test_path("../../modules/quantstudio/config/default.yaml"))
+  merged <- merge_uploaded_settings(base, list(rules_preset = "my_preset.yaml"))
+  # `[[` (not `$`): `merged$rules` would partially match `rules_preset`.
+  expect_null(merged[["rules"]])
+  expect_equal(merged$rules_preset, "my_preset.yaml")
+  # With rules of its own, the upload's rules win and the preset is not read.
+  own_rules <- list(list(match_type = "contains", pattern = "x", sample_type = "s", role = "sample"))
+  expect_equal(merge_uploaded_settings(base, list(rules_preset = "p.yaml", rules = own_rules))$rules, own_rules)
+  # No preset in the upload: the default rules stay.
+  expect_equal(merge_uploaded_settings(base, list(ignore_case = FALSE))$rules, base$rules)
+  # fill_preset_rules() reads the preset only when there are no rules.
+  expect_equal(fill_preset_rules(base), base)
+  filled <- fill_preset_rules(merge_uploaded_settings(base, list(rules_preset = base$rules_preset)))
+  expect_equal(filled$rules, base$rules)
+})
+
+test_that("an uploaded params file with its own rules_preset (no rules) uses that preset, like the pipeline", {
+  work_dir <- withr::local_tempdir()
+  # A preset = the default rules plus a rule for R2's "_p1_d6" wells.
+  default_rules <- yaml::read_yaml(test_path("../../inst/presets/qpcr_rules_default.yaml"))
+  preset_path <- file.path(work_dir, "my_rules.yaml")
+  yaml::write_yaml(c(default_rules, list(list(match_type = "starts_with", pattern = "_",
+                                               sample_type = "unlabelled", role = "sample"))), preset_path)
+  params_path <- file.path(work_dir, "params_preset.yaml")
+  yaml::write_yaml(list(analysis_name = "preset", qpcr = list(rules_preset = preset_path)), params_path)
+  missing_path <- file.path(work_dir, "params_missing.yaml")
+  yaml::write_yaml(list(analysis_name = "m", qpcr = list(rules_preset = file.path(work_dir, "nope.yaml"))),
+                   missing_path)
+  # The pipeline's rules for this params file.
+  pipeline_rules <- resolve_qpcr_rules(
+    load_config(params_path, test_path("../../modules/quantstudio/config/default.yaml"))$qpcr
+  )
+  withr::local_dir(test_path("../.."))
+  shiny::testServer(qpcr_app_server, {
+    session$setInputs(
+      `upload-results` = app_file_input("r2_stdcurve.xls", "r2.xls"),
+      `upload-platemap` = app_file_input("r2_platemap.csv", "p.csv"),
+      `upload-run_config` = list(datapath = params_path, name = "params_preset.yaml")
+    )
+    expect_true(is.na(config_problem()))
+    expect_equal(settings_rules(), pipeline_rules)
+    expect_equal(nrow(settings_rules()), length(default_rules) + 1)
+    expect_true(classification_ok())                 # the preset's "_" rule matches "_p1_d6"
+    # A preset that does not exist is explained, and the defaults stay in force.
+    session$setInputs(`upload-run_config` = list(datapath = missing_path, name = "params_missing.yaml"))
+    expect_match(config_problem(), "rules_preset")
+    expect_equal(nrow(settings_rules()), length(default_rules))
+  })
+})
+
 test_that("check_uploaded_settings accepts a good config and explains a bad one (no file checks)", {
   base <- qpcr_default_settings(test_path("../../modules/quantstudio/config/default.yaml"))
   expect_true(is.na(check_uploaded_settings(base)))                    # no results_file: not checked
