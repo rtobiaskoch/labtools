@@ -46,7 +46,9 @@ One point per well, a larger point for each replicate mean and lines joining the
 means of one sample across timepoints. Only wells with a timepoint are shown. The
 stock (`S`) and the day points of a sample share one line and one colour. Reference
 timepoints (such as "S", the stock) sit before day 0, separated by a dashed line. A
-mean where replicates disagree on detection is drawn as a hollow point.
+mean where replicates disagree on detection is drawn as a hollow point, and a timepoint
+where no replicate was detected as an open triangle (it marks the non-detect position,
+not a measured mean).
 }
 \details{
 Non-detects are drawn, for display only, at Cq `nd_cq` (default 40) with no separate

@@ -126,7 +126,9 @@ as they were named when uploaded in the app.
   and tests, so the replicate means use detected wells only (McCall et al. 2014).
   On the time course, non-detects are **drawn** at Cq 40 (`figures: nd_cq`) so that lines
   do not break. This is display only: the tables keep `NA`, and the plot says "Not detected: plotted at Cq 40".
-  A timepoint with no detected well is drawn at 40.
+  A timepoint with no detected well is drawn at 40 as an **open triangle** (hover: "no replicate detected"), so it
+  does not read as a measured mean. If a detected well has a Cq at or above `nd_cq`, non-detects are drawn one
+  cycle above the latest detected Cq instead, and the caption says at which Cq.
 - **Replicate means are taken on the log scale** (mean Cq, or mean log10 copies), not on raw copy numbers.
   Replicates with a mix of detected and non-detected wells are marked `split_detection` in `replicate_summary.csv`.
 - **Copies only with a valid standard curve**: at least `standards.min_detected` (default 3) detected standards

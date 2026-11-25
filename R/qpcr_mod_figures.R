@@ -90,7 +90,8 @@ timecourse_help_text <- function(y_var, nd_cq) {
   paste0(
     "Hover over a point to see the sample name (CSU id), well and Cq. ",
     "Not detected: plotted at ", nd_note(y_var, nd_cq),
-    " for display only; non-detects never enter an average."
+    " for display only; non-detects never enter an average. ",
+    "Open triangles: no replicate detected."
   )
 }
 

@@ -148,13 +148,13 @@ build_well_hover_text <- function(wells, field_columns = character(), nd_note = 
 }
 
 # Tooltip text of every replicate mean (one row of the summary): sample, timepoint, the mean
-# on the plotted scale (or "not detected"), how many replicates were detected, and the
+# on the plotted scale (or "no replicate detected"), how many replicates were detected, and the
 # grouping fields. `summary` is the summary tibble; `y_var` "cq" or "log10_quantity".
 build_mean_hover_text <- function(summary, y_var, field_columns = character()) {
   mean_value <- if (y_var == "cq") summary$mean_cq else summary$mean_log10_quantity
   mean_label <- if (y_var == "cq") "mean Cq " else "mean log10 copies "
   mean_text <- dplyr::if_else(
-    summary$n_detected == 0, "not detected", paste0(mean_label, format_hover_number(mean_value))
+    summary$n_detected == 0, "no replicate detected", paste0(mean_label, format_hover_number(mean_value))
   )
   paste_hover_lines(
     list(summary$base_name, summary$timepoint_label, mean_text,
@@ -224,7 +224,9 @@ nd_position <- function(values, reverse = TRUE) {
 #' means of one sample across timepoints. Only wells with a timepoint are shown. The
 #' stock (`S`) and the day points of a sample share one line and one colour. Reference
 #' timepoints (such as "S", the stock) sit before day 0, separated by a dashed line. A
-#' mean where replicates disagree on detection is drawn as a hollow point.
+#' mean where replicates disagree on detection is drawn as a hollow point, and a timepoint
+#' where no replicate was detected as an open triangle (it marks the non-detect position,
+#' not a measured mean).
 #'
 #' Non-detects are drawn, for display only, at Cq `nd_cq` (default 40) with no separate
 #' band, and a sample's line passes through them: the line value of a sample at a
@@ -368,8 +370,12 @@ build_timecourse_plot <- function(wells, summary, y_var, colour, facet, linetype
   has_divider <- length(reference_x) > 0 && is.finite(first_day)
   divider_x   <- if (has_divider) (max(reference_x) + first_day) / 2 else NA_real_
 
+  # Three kinds of mean, each with its own marker: every replicate detected (filled point),
+  # replicates disagree (hollow point), no replicate detected (open triangle: the value is
+  # only the display position of non-detects, not a measurement).
   split_means <- dplyr::filter(summary_plot, .data$split_detection)
-  whole_means <- dplyr::filter(summary_plot, !.data$split_detection)
+  whole_means <- dplyr::filter(summary_plot, !.data$split_detection, .data$n_detected > 0)
+  nd_means    <- dplyr::filter(summary_plot, .data$n_detected == 0)
 
   # With `hover` the tooltip column is mapped once, for the whole plot. Every data layer
   # below has a `text` column; the vline and the nd/band annotation carry their own data and
@@ -401,12 +407,19 @@ build_timecourse_plot <- function(wells, summary, y_var, colour, facet, linetype
       ggplot2::aes(x = .data$timepoint_x, y = .data$mean_y, colour = .data$colour_value),
       shape = 21, fill = "white", size = 3, stroke = 1.1
     ) +
+    # open triangle: no replicate detected, drawn at the non-detect position only
+    ggplot2::geom_point(
+      data = nd_means,
+      ggplot2::aes(x = .data$timepoint_x, y = .data$mean_y, colour = .data$colour_value),
+      shape = 2, size = 3, stroke = 1.1
+    ) +
     ggplot2::scale_x_continuous(name = "Timepoint", breaks = x_ticks$timepoint_x,
                                 labels = x_ticks$timepoint_label) +
     timecourse_y_scale(reverse = (y_var == "cq" && reverse_cq_axis), name = y_label) +
     dark2_colour_scale(length(colour_levels), name = colour) +
     ggplot2::scale_linetype_discrete(name = linetype, drop = FALSE) +
     ggplot2::labs(caption = paste0("Hollow points: replicates disagree on detection\n",
+                                   "Open triangles: no replicate detected\n",
                                    "Not detected: plotted at ", nd_note(y_var, used_nd_cq))) +
     ggplot2::theme_classic()
 

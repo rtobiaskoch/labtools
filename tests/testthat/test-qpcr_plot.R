@@ -157,3 +157,28 @@ test_that("non-detects are drawn above every detected Cq when nd_cq is not (nd_c
   expect_equal(timecourse_nd_cq(w, 40), 40)                    # no collision: unchanged
   expect_equal(timecourse_nd_cq(w[0, ], 37), 37)               # nothing measured
 })
+
+test_that("a mean with no detected replicate is an open triangle, not a filled mean point", {
+  w <- prepared_wells("r2"); s <- summarise_replicates(w)
+  p <- plot_timecourse(w, s, "cq", colour = "base_name")
+  # Point layers keyed by their fixed shape (16 filled mean / well, 21 hollow split mean, 2 triangle).
+  point_layers <- purrr::keep(p$layers, function(l) inherits(l$geom, "GeomPoint"))
+  shape_of <- function(l) l$aes_params$shape
+  triangle <- purrr::keep(point_layers, function(l) identical(shape_of(l), 2))
+  expect_length(triangle, 1)
+  triangle_data <- triangle[[1]]$data
+  expect_gt(nrow(triangle_data), 0)
+  expect_true(all(triangle_data$n_detected == 0))
+  expect_true(any(triangle_data$base_name == "CSU5073" & triangle_data$timepoint_label == "d0"))
+  # Filled mean points (size 3, shape 16) never hold an all-non-detect mean.
+  filled_means <- purrr::keep(point_layers, function(l) identical(shape_of(l), 16) && identical(l$aes_params$size, 3))
+  expect_true(all(filled_means[[1]]$data$n_detected > 0))
+  expect_match(p$labels$caption, "Open triangles: no replicate detected")
+})
+
+test_that("the hover text of an all-non-detect mean says no replicate was detected", {
+  s <- summarise_replicates(prepared_wells("r2"))
+  text <- build_mean_hover_text(s, "cq")
+  expect_true(all(grepl("no replicate detected", text[s$n_detected == 0])))
+  expect_false(any(grepl("no replicate detected", text[s$n_detected > 0])))
+})

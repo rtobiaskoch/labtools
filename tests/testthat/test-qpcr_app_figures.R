@@ -193,6 +193,7 @@ test_that("timecourse_help_text says where non-detects are drawn, using the real
   expect_match(timecourse_help_text("cq", 40), "Not detected: plotted at Cq 40", fixed = TRUE)
   expect_match(timecourse_help_text("cq", 38), "Cq 38", fixed = TRUE)
   expect_match(timecourse_help_text("log10_quantity", 40), "plotted at the axis floor", fixed = TRUE)
+  expect_match(timecourse_help_text("cq", 40), "Open triangles: no replicate detected", fixed = TRUE)
 })
 
 test_that("the figures module shows the non-detect note under the timecourse", {
