@@ -21,4 +21,6 @@ timecourse uses log10 copies only when `qpcr$figures$y_var` is `"log10_quantity"
 every target on the timecourse has copies available in `analysis$curve_status`;
 otherwise it plots Cq and says why with a message. A run whose sample names carry no
 timepoint (e.g. a surveillance plate) gets a placeholder timecourse explaining that.
+When `figures$nd_cq` is not above every detected Cq on the timecourse, non-detects are
+drawn higher (see [plot_timecourse()]) and a message says at which Cq.
 }

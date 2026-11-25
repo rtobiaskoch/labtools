@@ -291,7 +291,9 @@ mod_figures_server <- function(id, analysis, qpcr_settings, initial = NULL) {
     }
 
     output$timecourse_help <- shiny::renderUI({
-      shiny::helpText(timecourse_help_text(figures()$y_var, figures()$nd_cq %||% 40))
+      # The Cq the plot really uses (moved above the latest detected Cq when needed).
+      used_nd_cq <- timecourse_nd_cq(shown_analysis()$wells, figures()$nd_cq %||% 40)
+      shiny::helpText(timecourse_help_text(figures()$y_var, used_nd_cq))
     })
 
     output$timecourse <- plotly::renderPlotly({

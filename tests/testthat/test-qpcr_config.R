@@ -121,7 +121,7 @@ test_that("validate_qpcr_config checks figures$nd_cq is a single positive number
   qp <- test_qpcr_settings("r1")
   qp$figures$nd_cq <- 40
   expect_invisible(validate_qpcr_config(list(qpcr = qp)))
-  for (bad in list(0, -3, "40", c(40, 45), NA_real_)) {
+  for (bad in list(0, -3, "40", c(40, 45), NA_real_, Inf)) {
     qp$figures$nd_cq <- bad
     expect_error(validate_qpcr_config(list(qpcr = qp)), "nd_cq", class = "qpcr_config_error")
   }
@@ -165,6 +165,21 @@ test_that("make_qpcr_plots passes nd_cq to the timecourse", {
   expect_match(make_qpcr_plots(a, qp)$timecourse$labels$caption, "plotted at Cq 45")
   qp$figures$nd_cq <- NULL   # missing -> 40
   expect_match(make_qpcr_plots(a, qp)$timecourse$labels$caption, "plotted at Cq 40")
+})
+
+test_that("make_qpcr_plots moves non-detects above the measured Cq when nd_cq would hide them (one message)", {
+  # R2's latest detected Cq on the timecourse is 37.86, so nd_cq = 37 would draw non-detects
+  # among real measurements; they go to max(37, ceiling(37.86) + 1) = 39 instead.
+  qp <- test_qpcr_settings("r2"); qp$figures$nd_cq <- 37
+  a <- analyse_qpcr_run(qp$results_file, qp$platemap_file, qp)
+  messages <- testthat::capture_messages(plots <- make_qpcr_plots(a, qp))
+  expect_length(messages, 1)
+  expect_match(messages, "Cq 39")
+  expect_match(plots$timecourse$labels$caption, "plotted at Cq 39")
+  # No collision at the default 40: no message, caption says 40.
+  qp$figures$nd_cq <- 40
+  expect_no_message(plots_40 <- make_qpcr_plots(a, qp))
+  expect_match(plots_40$timecourse$labels$caption, "plotted at Cq 40")
 })
 
 test_that("the shipped default and R2 configs colour by sample and do not group by plate", {

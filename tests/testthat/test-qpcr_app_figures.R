@@ -198,11 +198,19 @@ test_that("timecourse_help_text says where non-detects are drawn, using the real
 test_that("the figures module shows the non-detect note under the timecourse", {
   r2 <- analysis_for("r2")
   settings <- test_qpcr_settings("r2")
+  settings$figures$nd_cq <- 45
+  shiny::testServer(mod_figures_server, args = list(
+    analysis = shiny::reactive(r2), qpcr_settings = shiny::reactive(settings)
+  ), {
+    session$setInputs(targets = "WNV", samples = unique(r2$wells$base_name))
+    expect_match(as.character(output$timecourse_help$html), "plotted at Cq 45", fixed = TRUE)
+  })
+  # nd_cq = 37 is below R2's latest detected Cq (37.86): the note states the Cq actually used.
   settings$figures$nd_cq <- 37
   shiny::testServer(mod_figures_server, args = list(
     analysis = shiny::reactive(r2), qpcr_settings = shiny::reactive(settings)
   ), {
     session$setInputs(targets = "WNV", samples = unique(r2$wells$base_name))
-    expect_match(as.character(output$timecourse_help$html), "plotted at Cq 37", fixed = TRUE)
+    expect_match(as.character(output$timecourse_help$html), "plotted at Cq 39", fixed = TRUE)
   })
 })

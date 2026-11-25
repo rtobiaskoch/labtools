@@ -228,8 +228,8 @@ grouping_field_names <- function(fields) {
 #' number; the timepoint and each name field have a usable pattern (in regex mode, exactly one
 #' capture group); field names are unique and do not clash with columns the analysis
 #' already creates; a field's `group`, when given, is `TRUE` or `FALSE`; `figures$y_var`
-#' is `"cq"` or `"log10_quantity"`; `figures$nd_cq`, when given, is a single positive
-#' number; and `figures$colour`, `linetype` and `facet` do not name a `group: false` field.
+#' is `"cq"` or `"log10_quantity"`; `figures$nd_cq`, when given, is a single positive,
+#' finite number; and `figures$colour`, `linetype` and `facet` do not name a `group: false` field.
 #'
 #' @param config Named list, the run config (e.g. from [load_config()]).
 #' @param check_files `TRUE` (default) to check that the results and platemap files exist.
@@ -298,8 +298,9 @@ validate_qpcr_config <- function(config, check_files = TRUE) {
   }
   # Cq at which non-detects are drawn on the timecourse (optional; default 40).
   nd_cq <- qpcr$figures$nd_cq
-  if (!is.null(nd_cq) && !(is.numeric(nd_cq) && length(nd_cq) == 1 && !is.na(nd_cq) && nd_cq > 0)) {
-    abort_config("qpcr$figures$nd_cq", "must be a single positive number (the Cq non-detects are drawn at).")
+  # is.finite() also rejects Inf (a line to infinity cannot be drawn).
+  if (!is.null(nd_cq) && !(is.numeric(nd_cq) && length(nd_cq) == 1 && is.finite(nd_cq) && nd_cq > 0)) {
+    abort_config("qpcr$figures$nd_cq", "must be a single positive, finite number (the Cq non-detects are drawn at).")
   }
   # A field with `group: false` is not used for grouping, so it cannot drive an aesthetic.
   ungrouped_fields <- setdiff(field_names, grouping_field_names(fields))
@@ -428,6 +429,8 @@ analyse_qpcr_run <- function(results_path, platemap_path, qpcr) {
 #' every target on the timecourse has copies available in `analysis$curve_status`;
 #' otherwise it plots Cq and says why with a message. A run whose sample names carry no
 #' timepoint (e.g. a surveillance plate) gets a placeholder timecourse explaining that.
+#' When `figures$nd_cq` is not above every detected Cq on the timecourse, non-detects are
+#' drawn higher (see [plot_timecourse()]) and a message says at which Cq.
 #'
 #' @param analysis List from [analyse_qpcr_run()].
 #' @param qpcr The `qpcr` block of a run config (uses `figures`: `y_var`, `colour`,
@@ -449,10 +452,20 @@ make_qpcr_plots <- function(analysis, qpcr) {
             "check), so the timecourse shows Cq instead of log10 copies.")
   }
 
+  # Non-detects must not be drawn among measurements: say so once when nd_cq is moved
+  # (plot_timecourse() and the html version apply the same timecourse_nd_cq() silently).
+  requested_nd_cq <- figures$nd_cq %||% 40
+  used_nd_cq <- timecourse_nd_cq(wells, requested_nd_cq)
+  if (has_timepoints && y_var == "cq" && used_nd_cq != requested_nd_cq) {
+    message("Some detected wells have a Cq of ", format(requested_nd_cq), " or more, so non-detects ",
+            "are drawn at Cq ", format(used_nd_cq), " instead of Cq ", format(requested_nd_cq),
+            " (figures: nd_cq), above every measured value.")
+  }
+
   timecourse <- if (has_timepoints) {
     plot_timecourse(wells, analysis$summary, y_var = y_var,
                     colour = figures$colour, facet = figures$facet, linetype = figures$linetype,
-                    reverse_cq_axis = figures$reverse_cq_axis, nd_cq = figures$nd_cq %||% 40)
+                    reverse_cq_axis = figures$reverse_cq_axis, nd_cq = requested_nd_cq)
   } else {
     plot_no_timepoints()
   }

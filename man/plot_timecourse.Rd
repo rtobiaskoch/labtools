@@ -33,8 +33,10 @@ sample) to map to colour / line type. Numbers are treated as categories.}
 Ignored for `"log10_quantity"`, which also leaves out STANDARD wells (their quantity is
 the amount loaded, not a result).}
 
-\item{nd_cq}{Cq at which non-detects are drawn (default 40). Ignored for
-`"log10_quantity"`.}
+\item{nd_cq}{Cq at which non-detects are drawn (default 40). When a detected well on the
+timecourse has a Cq at or above it, non-detects are drawn at
+`max(nd_cq, ceiling(latest detected Cq) + 1)` instead, and the caption gives that value.
+Ignored for `"log10_quantity"`.}
 }
 \value{
 A ggplot object.

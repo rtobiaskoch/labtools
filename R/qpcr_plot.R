@@ -106,6 +106,21 @@ nd_note <- function(y_var, nd_cq) {
   if (y_var == "cq") paste0("Cq ", format(nd_cq)) else "the axis floor"
 }
 
+# The Cq at which the timecourse actually draws non-detects. Normally `nd_cq` (from
+# `figures$nd_cq`), but when a DETECTED well on the timecourse (one with a timepoint) has a
+# Cq >= nd_cq, non-detects would sit among real measurements; they are then drawn at
+# max(nd_cq, ceiling(latest detected Cq) + 1) instead. `wells` is the wells tibble (needs
+# cq, detected, timepoint_label). Pure; returns one number. The plot caption, the hover text
+# and the app's on-screen note all use this value, and make_qpcr_plots() reports the change.
+timecourse_nd_cq <- function(wells, nd_cq) {
+  is_measured <- wells$detected %in% TRUE & !is.na(wells$cq) & !is.na(wells$timepoint_label)
+  measured_cq <- wells$cq[is_measured]
+  if (length(measured_cq) == 0 || max(measured_cq) < nd_cq) {
+    return(nd_cq)
+  }
+  max(nd_cq, ceiling(max(measured_cq)) + 1)
+}
+
 # Tooltip text of every well: sample name (the CSU id), well, timepoint, Cq (or "ND" with
 # where it is drawn), log10 copies when the well has a quantity AND `copies_available` (set by
 # gate_copies()) is TRUE, and one line per name
@@ -229,8 +244,10 @@ nd_position <- function(values, reverse = TRUE) {
 #' @param reverse_cq_axis Reverse the Cq axis so low Cq (more template) is higher.
 #'   Ignored for `"log10_quantity"`, which also leaves out STANDARD wells (their quantity is
 #'   the amount loaded, not a result).
-#' @param nd_cq Cq at which non-detects are drawn (default 40). Ignored for
-#'   `"log10_quantity"`.
+#' @param nd_cq Cq at which non-detects are drawn (default 40). When a detected well on the
+#'   timecourse has a Cq at or above it, non-detects are drawn at
+#'   `max(nd_cq, ceiling(latest detected Cq) + 1)` instead, and the caption gives that value.
+#'   Ignored for `"log10_quantity"`.
 #' @return A ggplot object.
 #' @export
 #' @importFrom rlang .data %||%
@@ -288,9 +305,11 @@ build_timecourse_plot <- function(wells, summary, y_var, colour, facet, linetype
   }
   mean_value <- if (y_var == "cq") summary_timed$mean_cq else summary_timed$mean_log10_quantity
 
-  # Where non-detects are drawn (display only): Cq -> `nd_cq`; log10 copies -> the axis
-  # floor, just below the smallest measured value.
-  nd_value <- if (y_var == "cq") nd_cq else nd_position(c(well_value, mean_value), reverse = FALSE)
+  # Where non-detects are drawn (display only): Cq -> `nd_cq`, moved above the latest
+  # detected Cq when it would sit among measurements (timecourse_nd_cq()); log10 copies ->
+  # the axis floor, just below the smallest measured value.
+  used_nd_cq <- timecourse_nd_cq(wells, nd_cq)
+  nd_value <- if (y_var == "cq") used_nd_cq else nd_position(c(well_value, mean_value), reverse = FALSE)
 
   # Wells to draw. A detected well with no usable quantity cannot be placed at all
   # (log10 view), so it is dropped; a non-detect sits at `nd_value`.
@@ -319,7 +338,7 @@ build_timecourse_plot <- function(wells, summary, y_var, colour, facet, linetype
     wells_plot <- dplyr::mutate(
       wells_plot,
       text = build_well_hover_text(wells_plot, field_columns,
-                                   nd_note = if (y_var == "cq") format(nd_cq) else "the axis floor")
+                                   nd_note = if (y_var == "cq") format(used_nd_cq) else "the axis floor")
     )
     summary_plot <- dplyr::mutate(
       summary_plot, text = build_mean_hover_text(summary_plot, y_var, intersect(field_columns, names(summary_plot)))
@@ -388,7 +407,7 @@ build_timecourse_plot <- function(wells, summary, y_var, colour, facet, linetype
     dark2_colour_scale(length(colour_levels), name = colour) +
     ggplot2::scale_linetype_discrete(name = linetype, drop = FALSE) +
     ggplot2::labs(caption = paste0("Hollow points: replicates disagree on detection\n",
-                                   "Not detected: plotted at ", nd_note(y_var, nd_cq))) +
+                                   "Not detected: plotted at ", nd_note(y_var, used_nd_cq))) +
     ggplot2::theme_classic()
 
   if (has_divider) {

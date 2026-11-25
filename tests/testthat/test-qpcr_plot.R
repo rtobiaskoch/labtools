@@ -145,3 +145,15 @@ test_that("standard curve panel titles give slope and R² to 4 decimals (R² 0.9
   r1_labels <- unique(as.character(plot_standard_curve(r1, assess_standard_curve(r1))$data$facet_label))
   expect_match(r1_labels, "slope -3.2275", fixed = TRUE)
 })
+
+test_that("non-detects are drawn above every detected Cq when nd_cq is not (nd_cq = 37 -> 39)", {
+  w <- prepared_wells("r2"); s <- summarise_replicates(w)
+  p <- plot_timecourse(w, s, "cq", nd_cq = 37)
+  wells_drawn <- p$layers[[1]]$data
+  expect_true(all(wells_drawn$y_plot[!wells_drawn$detected] == 39))
+  expect_true(max(wells_drawn$cq[wells_drawn$detected], na.rm = TRUE) < 39)
+  expect_match(p$labels$caption, "plotted at Cq 39")
+  expect_equal(timecourse_nd_cq(w, 37), 39)
+  expect_equal(timecourse_nd_cq(w, 40), 40)                    # no collision: unchanged
+  expect_equal(timecourse_nd_cq(w[0, ], 37), 37)               # nothing measured
+})
