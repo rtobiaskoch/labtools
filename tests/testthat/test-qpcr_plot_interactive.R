@@ -15,8 +15,9 @@ test_that("interactive plots carry the CSU id in hover text", {
 })
 
 test_that("well hover text has sample, well, timepoint, Cq, plate and copies", {
-  w <- prepared_wells("r1")
-  txt <- hover_texts(plot_timecourse_interactive(w, summarise_replicates(w), "cq"))
+  # Copies are only shown once gate_copies() has checked the curve (analyse_qpcr_run() does it).
+  qp <- test_qpcr_settings("r1"); a <- analyse_qpcr_run(qp$results_file, qp$platemap_file, qp)
+  txt <- hover_texts(plot_timecourse_interactive(a$wells, a$summary, "cq"))
   # R1 has copies: every detected well shows its log10 copies.
   expect_true(any(grepl("Well [A-H][0-9]+.*Cq [0-9.]+.*log10 copies", txt)))
   w2 <- prepared_wells("r2")
@@ -40,4 +41,19 @@ test_that("the plain timecourse and overview have no text aesthetic (no unknown-
   p <- plot_timecourse(w, summarise_replicates(w), "cq")
   expect_false(any(vapply(p$layers, function(l) "text" %in% names(l$mapping), logical(1))))
   expect_false("text" %in% names(p$mapping))
+})
+
+test_that("hover shows log10 copies only for wells whose target has a valid curve", {
+  w <- prepared_wells("surv")
+  # Surveillance plates have no timepoint; give every sample one so the timecourse draws them.
+  timed <- dplyr::mutate(w, timepoint_label = dplyr::if_else(role %in% "sample", "d0", NA_character_),
+                         timepoint_x = dplyr::if_else(role %in% "sample", 0, NA_real_), timepoint_day = 0)
+  rejected <- gate_copies(timed, assess_standard_curve(timed, min_detected = 99))
+  txt <- hover_texts(plot_timecourse_interactive(rejected, gate_copies(summarise_replicates(rejected),
+                                                                       assess_standard_curve(timed, min_detected = 99)), "cq"))
+  expect_false(any(grepl("log10 copies", txt)))
+  accepted <- gate_copies(timed, assess_standard_curve(timed))
+  txt_ok <- hover_texts(plot_timecourse_interactive(accepted, gate_copies(summarise_replicates(accepted),
+                                                                          assess_standard_curve(timed)), "cq"))
+  expect_true(any(grepl("log10 copies", txt_ok)))
 })

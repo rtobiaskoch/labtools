@@ -16,7 +16,9 @@ analyse_qpcr_run(results_path, platemap_path, qpcr)
 Replicates are grouped by the fields that [grouping_field_names()] returns.}
 }
 \value{
-Named list: `wells`, `qc`, `curve_status`, `summary`.
+Named list: `wells`, `qc`, `curve_status`, `summary`. `wells` and `summary` went
+  through [gate_copies()]: they carry `copies_available`, and the summary's
+  `mean_log10_quantity` is `NA` where the target has no valid standard curve.
 }
 \description{
 Reads the results export, joins the platemap names, classifies the wells with the

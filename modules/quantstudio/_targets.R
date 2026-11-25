@@ -131,13 +131,19 @@ qpcr_run_targets <- function(run_id, config_path) {
       assess_standard_curve(.(ref("parsed")),
                             min_detected = .(ref("config"))$qpcr$standards$min_detected)
     )),
+    # gate_copies(): copies only for targets with a valid curve, the same step as in
+    # analyse_qpcr_run() and the app (wells.csv gets `copies_available`).
     step_target("summary", bquote(
-      summarise_replicates(.(ref("parsed")),
-                           field_names = grouping_field_names(.(ref("config"))$qpcr$fields))
+      gate_copies(
+        summarise_replicates(.(ref("parsed")),
+                             field_names = grouping_field_names(.(ref("config"))$qpcr$fields)),
+        .(ref("curve_status"))
+      )
     )),
+    step_target("wells_gated", bquote(gate_copies(.(ref("parsed")), .(ref("curve_status"))))),
     # The same list analyse_qpcr_run() returns, so make_qpcr_plots() can be reused.
     step_target("analysis", bquote(
-      list(wells = .(ref("parsed")), qc = .(ref("qc")),
+      list(wells = .(ref("wells_gated")), qc = .(ref("qc")),
            curve_status = .(ref("curve_status")), summary = .(ref("summary")))
     )),
 
@@ -153,7 +159,7 @@ qpcr_run_targets <- function(run_id, config_path) {
         plots = list(timecourse = .(ref("plot_timecourse")),
                      overview = .(ref("plot_overview")),
                      standard_curve = .(ref("plot_stdcurve"))),
-        tables = list(wells = .(ref("parsed")), replicate_summary = .(ref("summary")),
+        tables = list(wells = .(ref("wells_gated")), replicate_summary = .(ref("summary")),
                       qc = .(ref("qc"))),
         out_dir = .(ref("config"))$output_dir,
         figures = .(ref("config"))$qpcr$figures,

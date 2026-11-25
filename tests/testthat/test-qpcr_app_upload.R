@@ -162,10 +162,11 @@ test_that("the app's parsed wells equal analyse_qpcr_run()'s wells for the same 
   platemap_input <- file_input("r1_platemap.csv", "p.csv")
   withr::local_dir(test_path("../.."))
   settings <- qpcr_default_settings()
-  expected <- analyse_qpcr_run(results_input$datapath, platemap_input$datapath, settings)$wells
+  expected <- analyse_qpcr_run(results_input$datapath, platemap_input$datapath, settings)
   shiny::testServer(qpcr_app_server, {
     session$setInputs(`upload-results` = results_input, `upload-platemap` = platemap_input)
-    expect_equal(wells_parsed(), expected)
+    # The whole analysis (copy-gated wells and summary, QC, curve status), not just the wells.
+    expect_equal(analysis(), expected)
   })
 })
 

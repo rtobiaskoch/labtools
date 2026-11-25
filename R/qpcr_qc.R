@@ -170,3 +170,47 @@ assess_standard_curve <- function(wells, min_detected = 3) {
   per_target <- unname(purrr::imap(by_target, assess_one_target))
   dplyr::bind_rows(c(list(template), per_target))
 }
+
+#' Keep copy numbers only where a valid standard curve supports them
+#'
+#' A quantity is only a copy number when QuantStudio fitted it from a trustworthy standard
+#' curve (MIQE, Bustin et al. 2009), which [assess_standard_curve()] decides per target. This
+#' is the ONE step that applies that decision to a table, so the replicate summary, the wells
+#' table and the hover text can never show copies for a rejected curve. It works on both
+#' the wells and the replicate summary:
+#' * adds `copies_available` (logical, per target; `FALSE` for a target missing from
+#'   `curve_status`);
+#' * when `x` has `mean_log10_quantity` (the summary), sets it to `NA` where the target has
+#'   no valid curve and on `role == "standard"` rows (the amount loaded into a standard is
+#'   nominal, not a measurement).
+#'
+#' The wells' raw `quantity` (the instrument's value) is left as it is; read it together
+#' with `copies_available`.
+#'
+#' @param x Wells tibble or replicate summary (from [summarise_replicates()]); needs
+#'   `target`, and `role` when it has `mean_log10_quantity`.
+#' @param curve_status Tibble from [assess_standard_curve()].
+#' @return `x` with `copies_available` added (or replaced) and, for a summary, the gated
+#'   `mean_log10_quantity`. The input is not modified.
+#' @export
+#' @examples
+#' summary <- tibble::tibble(target = c("WNV", "WNV", "SLEV"), role = c("sample", "standard", "sample"),
+#'                           mean_log10_quantity = c(3.1, 4, 2.2))
+#' status <- tibble::tibble(target = c("WNV", "SLEV"), copies_available = c(TRUE, FALSE))
+#' gate_copies(summary, status)
+gate_copies <- function(x, curve_status) {
+  # Targets whose curve passed every check (`%in% TRUE` treats NA as not available).
+  valid_targets <- curve_status$target[curve_status$copies_available %in% TRUE]
+  gated <- dplyr::mutate(x, copies_available = .data$target %in% valid_targets)
+
+  if (!"mean_log10_quantity" %in% names(gated)) {
+    return(gated)
+  }
+  dplyr::mutate(
+    gated,
+    mean_log10_quantity = dplyr::if_else(
+      .data$copies_available & !(.data$role %in% "standard"),
+      .data$mean_log10_quantity, NA_real_
+    )
+  )
+}

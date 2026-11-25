@@ -107,7 +107,8 @@ nd_note <- function(y_var, nd_cq) {
 }
 
 # Tooltip text of every well: sample name (the CSU id), well, timepoint, Cq (or "ND" with
-# where it is drawn), log10 copies when the well has a quantity, and one line per name
+# where it is drawn), log10 copies when the well has a quantity AND `copies_available` (set by
+# gate_copies()) is TRUE, and one line per name
 # field ("Plate 1"). Lines are joined with <br> because plotly renders tooltips as HTML.
 # `wells` is a wells tibble (needs sample_name, well_position, timepoint_label, cq,
 # detected, quantity); `field_columns` the name-field columns to show; `nd_note` says where
@@ -117,7 +118,10 @@ build_well_hover_text <- function(wells, field_columns = character(), nd_note = 
     wells$detected & !is.na(wells$cq), paste0("Cq ", format_hover_number(wells$cq)),
     paste0("Cq ND", if (is.null(nd_note)) "" else paste0(" (plotted at ", nd_note, ")"))
   )
-  has_copies <- wells$detected & !is.na(wells$quantity) & wells$quantity > 0
+  # Copies only where gate_copies() found a valid curve for the target; wells that never
+  # went through gate_copies() (no `copies_available` column) show no copies at all.
+  copies_checked <- if ("copies_available" %in% names(wells)) wells$copies_available %in% TRUE else FALSE
+  has_copies <- copies_checked & wells$detected & !is.na(wells$quantity) & wells$quantity > 0
   copies_text <- dplyr::if_else(
     has_copies, paste0("log10 copies ", format_hover_number(log10(dplyr::if_else(has_copies, wells$quantity, 1)))),
     NA_character_
@@ -299,7 +303,7 @@ build_timecourse_plot <- function(wells, summary, y_var, colour, facet, linetype
   # grouping column of the summary except the timepoint and the statistics, so one line
   # per target x sample x grouping field (the stock S and the days share one line).
   statistic_columns <- c("timepoint_label", "timepoint_x", "n_wells", "n_detected",
-                         "mean_cq", "mean_log10_quantity", "split_detection")
+                         "mean_cq", "mean_log10_quantity", "split_detection", "copies_available")
   line_columns <- setdiff(names(summary_timed), statistic_columns)
   summary_plot <- summary_timed |>
     dplyr::mutate(

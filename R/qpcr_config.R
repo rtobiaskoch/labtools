@@ -20,7 +20,8 @@ qpcr_roles <- c("sample", "standard", "neg_control", "pos_control")
 # Allowed `figures$y_var` values (mirrors plot_timecourse()).
 qpcr_y_vars <- c("cq", "log10_quantity")
 
-# Columns the reader, platemap join, classifier and name parser already create. A name
+# Columns the reader, platemap join, classifier, name parser and gate_copies() (R/qpcr_qc.R)
+# already create. A name
 # field with one of these names would be silently renamed by dplyr::bind_cols(), so
 # validate_qpcr_config() rejects it. The replicate-summary columns
 # (`qpcr_summary_columns`, R/qpcr_summarise.R) are reserved too; they are added at check
@@ -29,7 +30,7 @@ qpcr_reserved_columns <- c(
   "well_position", "target", "task", "reporter", "cq_raw", "cq", "quantity", "slope",
   "intercept", "r2", "efficiency", "amp_status", "format", "omit", "detected",
   "sample_name", "sample_type", "role", "base_name", "timepoint_label", "timepoint_day",
-  "timepoint_x"
+  "timepoint_x", "copies_available"
 )
 
 # Message shown in place of the timecourse when no sample name has a timepoint.
@@ -391,7 +392,9 @@ classify_and_parse_wells <- function(wells, qpcr) {
 #' @param qpcr The `qpcr` block of a run config (uses `rules`/`rules_preset`,
 #'   `ignore_case`, `timepoint`, `fields`, `detection$require_amp`, `standards$min_detected`).
 #'   Replicates are grouped by the fields that [grouping_field_names()] returns.
-#' @return Named list: `wells`, `qc`, `curve_status`, `summary`.
+#' @return Named list: `wells`, `qc`, `curve_status`, `summary`. `wells` and `summary` went
+#'   through [gate_copies()]: they carry `copies_available`, and the summary's
+#'   `mean_log10_quantity` is `NA` where the target has no valid standard curve.
 #' @export
 analyse_qpcr_run <- function(results_path, platemap_path, qpcr) {
   # Name fields are optional: the default config has none.
@@ -400,17 +403,21 @@ analyse_qpcr_run <- function(results_path, platemap_path, qpcr) {
   # The same chain the targets pipeline runs as separate targets
   # (modules/quantstudio/_targets.R): read -> join -> classify -> parse. The last two
   # steps are shared with the app through classify_and_parse_wells().
-  wells <- results_path |>
+  wells_parsed <- results_path |>
     read_quantstudio_results(require_amp = qpcr$detection$require_amp) |>
     join_platemap(read_platemap(platemap_path)) |>
     classify_and_parse_wells(qpcr)
 
+  curve_status <- assess_standard_curve(wells_parsed, min_detected = qpcr$standards$min_detected)
+
   list(
-    wells = wells,
-    qc = check_run_qc(wells),
-    curve_status = assess_standard_curve(wells, min_detected = qpcr$standards$min_detected),
+    # gate_copies(): copies only for targets with a valid curve (same step in app and pipeline).
+    wells = gate_copies(wells_parsed, curve_status),
+    qc = check_run_qc(wells_parsed),
+    curve_status = curve_status,
     # Only grouping fields split samples; `group: false` fields (e.g. plate) stay wells columns.
-    summary = summarise_replicates(wells, field_names = grouping_field_names(fields))
+    summary = summarise_replicates(wells_parsed, field_names = grouping_field_names(fields)) |>
+      gate_copies(curve_status)
   )
 }
 

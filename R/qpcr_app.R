@@ -273,11 +273,13 @@ qpcr_app_server <- function(input, output, session,
     shiny::req(classification_ok())
     wells <- wells_parsed()
     list(
-      wells = wells,
+      # gate_copies(): copies only for targets with a valid curve (as in analyse_qpcr_run()).
+      wells = gate_copies(wells, curve_status()),
       qc = check_run_qc(wells),
       curve_status = curve_status(),
       # Only fields that split samples group the replicates (see grouping_field_names()).
-      summary = summarise_replicates(wells, field_names = grouping_field_names(qpcr_current()$fields))
+      summary = summarise_replicates(wells, field_names = grouping_field_names(qpcr_current()$fields)) |>
+        gate_copies(curve_status())
     )
   })
 

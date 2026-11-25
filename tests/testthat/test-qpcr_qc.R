@@ -54,3 +54,66 @@ test_that("standard curve reasons follow the documented order and wording", {
   # Available -> reason is NA.
   expect_true(is.na(assess_standard_curve(prepared_wells("r1"))$reason))
 })
+
+# ---- gate_copies(): copies only where the target has a valid standard curve ----------------
+
+test_that("gate_copies blanks every copy number when the curve is rejected (surv, min_detected = 99)", {
+  w <- prepared_wells("surv")
+  status <- assess_standard_curve(w, min_detected = 99)
+  raw_summary <- summarise_replicates(w)
+  expect_true(any(!is.na(raw_summary$mean_log10_quantity)))      # the instrument did report quantities
+  gated_summary <- gate_copies(raw_summary, status)
+  expect_true(all(is.na(gated_summary$mean_log10_quantity)))
+  expect_false(any(gated_summary$copies_available))
+  gated_wells <- gate_copies(w, status)
+  expect_false(any(gated_wells$copies_available))
+  expect_equal(gated_wells$quantity, w$quantity)                  # the instrument value is kept
+})
+
+test_that("gate_copies blanks copies when QuantStudio standards are named as samples (standard_conflict)", {
+  w <- dplyr::mutate(
+    prepared_wells("r1"),
+    sample_name = dplyr::if_else(task == "STANDARD", "CSU1_d0", sample_name),
+    role = dplyr::if_else(task == "STANDARD", "sample", role)
+  )
+  status <- assess_standard_curve(w)
+  expect_false(status$copies_available)
+  gated <- gate_copies(summarise_replicates(w), status)
+  expect_true(all(is.na(gated$mean_log10_quantity)))
+  expect_false(any(gated$copies_available))
+})
+
+test_that("gate_copies keeps sample copies for a valid curve and blanks the standards' nominal amounts", {
+  w <- prepared_wells("r1")
+  raw_summary <- summarise_replicates(w)
+  gated <- gate_copies(raw_summary, assess_standard_curve(w))
+  expect_true(all(gated$copies_available))
+  is_sample <- gated$role %in% "sample"
+  expect_true(any(!is.na(gated$mean_log10_quantity[is_sample])))
+  expect_equal(gated$mean_log10_quantity[is_sample], raw_summary$mean_log10_quantity[is_sample])
+  expect_true(all(is.na(gated$mean_log10_quantity[gated$role %in% "standard"])))
+  # Surveillance: the curve is valid, but standards' rows are loaded amounts, not results.
+  surv <- prepared_wells("surv")
+  surv_gated <- gate_copies(summarise_replicates(surv), assess_standard_curve(surv))
+  expect_true(any(surv_gated$role %in% "standard"))
+  expect_true(all(is.na(surv_gated$mean_log10_quantity[surv_gated$role %in% "standard"])))
+  expect_true(any(!is.na(surv_gated$mean_log10_quantity[surv_gated$role %in% "sample"])))
+})
+
+test_that("gate_copies gives FALSE for a target the curve check does not know, and keeps the input", {
+  w <- prepared_wells("r1")
+  status <- assess_standard_curve(w)
+  odd <- dplyr::mutate(summarise_replicates(w), target = "USUV")
+  odd_before <- odd
+  expect_false(any(gate_copies(odd, status)$copies_available))
+  expect_identical(odd, odd_before)
+})
+
+test_that("analyse_qpcr_run gates copies in wells and summary (R2 has no curve)", {
+  qp <- test_qpcr_settings("r2")
+  a <- analyse_qpcr_run(qp$results_file, qp$platemap_file, qp)
+  expect_true("copies_available" %in% names(a$wells))
+  expect_true("copies_available" %in% names(a$summary))
+  expect_false(any(a$summary$copies_available))
+  expect_true(all(is.na(a$summary$mean_log10_quantity)))
+})
