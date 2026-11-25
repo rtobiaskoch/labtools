@@ -207,11 +207,12 @@ test_that("the figures module shows the non-detect note under the timecourse", {
     expect_match(as.character(output$timecourse_help$html), "plotted at Cq 45", fixed = TRUE)
   })
   # nd_cq = 37 is below R2's latest detected Cq (37.86): the note states the Cq actually used.
+  # (make_qpcr_plots() reports the move with a message; that is tested in test-qpcr_config.R.)
   settings$figures$nd_cq <- 37
-  shiny::testServer(mod_figures_server, args = list(
+  suppressMessages(shiny::testServer(mod_figures_server, args = list(
     analysis = shiny::reactive(r2), qpcr_settings = shiny::reactive(settings)
   ), {
     session$setInputs(targets = "WNV", samples = unique(r2$wells$base_name))
     expect_match(as.character(output$timecourse_help$html), "plotted at Cq 39", fixed = TRUE)
-  })
+  }))
 })
