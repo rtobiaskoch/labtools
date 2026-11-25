@@ -7,7 +7,7 @@
 #
 # Both functions expect wells that went through the reader, the platemap join, rule
 # classification and name parsing (columns: well_position, target, task, cq, slope, r2,
-# efficiency, amp_status, format, detected, sample_name, role, base_name).
+# efficiency, amp_status, format, omit, detected, sample_name, role, base_name).
 
 # Column names of the QC table (single source of truth for this file).
 qpcr_qc_columns <- c("well_position", "target", "sample_name", "check", "detail")
@@ -58,11 +58,14 @@ first_non_na <- function(x) {
 #'     names it as something other than a standard.}
 #'   \item{`ntc_conflict`}{QuantStudio marked the well NTC but the platemap names it as
 #'     something other than a negative control.}
-#'   \item{`cq_without_amp`}{a numeric Cq that does not count as detected (e.g. Amp Status "NO_AMP").}
+#'   \item{`cq_without_amp`}{a numeric Cq whose Amp Status is not "AMP" (e.g. "NO_AMP"),
+#'     whether or not `require_amp` let it count as detected.}
 #'   \item{`neg_control_with_cq`}{a negative control with any numeric Cq.}
 #'   \item{`pos_control_not_detected`}{a positive control that did not amplify.}
 #'   \item{`unclassified`}{named well that no name rule matched.}
 #'   \item{`empty_base_name`}{nothing is left of the name once timepoint/fields are removed.}
+#'   \item{`omitted_in_quantstudio`}{QuantStudio marked the well Omit. It is only flagged: it
+#'     still enters the averages and the standard count.}
 #' }
 #'
 #' @param wells Tibble after reading, [join_platemap()], [classify_samples()] and
@@ -90,8 +93,10 @@ check_run_qc <- function(wells) {
     list(check = "ntc_conflict",
          flagged = is_qs_ntc & !is_blank & !(wells$role %in% "neg_control"),
          detail = paste0("QuantStudio NTC, but the platemap name is a ", role_text, ".")),
+    # On the instrument's Amp Status itself (not `detected`), so the flag also fires when
+    # require_amp = FALSE lets such a Cq count as detected.
     list(check = "cq_without_amp",
-         flagged = has_cq & !wells$detected,
+         flagged = has_cq & !(wells$amp_status %in% "AMP"),
          detail = paste0(cq_text, " but Amp Status is ", dplyr::coalesce(wells$amp_status, "missing"), ".")),
     list(check = "neg_control_with_cq",
          flagged = wells$role %in% "neg_control" & has_cq,
@@ -104,7 +109,11 @@ check_run_qc <- function(wells) {
          detail = rep("No name rule matches this sample name.", nrow(wells))),
     list(check = "empty_base_name",
          flagged = !is.na(wells$base_name) & wells$base_name == "",
-         detail = rep("Nothing is left of the name after removing timepoint and fields.", nrow(wells)))
+         detail = rep("Nothing is left of the name after removing timepoint and fields.", nrow(wells))),
+    # Flag only: an omitted well is NOT dropped from the means or the standard count.
+    list(check = "omitted_in_quantstudio",
+         flagged = wells$omit %in% TRUE,
+         detail = rep("QuantStudio marked this well Omit; it is still included in averages.", nrow(wells)))
   )
 
   qc <- purrr::map(checks, function(x) flag_wells(wells, x$flagged, x$check, x$detail))

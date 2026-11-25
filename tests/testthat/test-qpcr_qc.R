@@ -117,3 +117,30 @@ test_that("analyse_qpcr_run gates copies in wells and summary (R2 has no curve)"
   expect_false(any(a$summary$copies_available))
   expect_true(all(is.na(a$summary$mean_log10_quantity)))
 })
+
+test_that("cq_without_amp is flagged on Amp Status, also when require_amp = FALSE (R2)", {
+  default_qc <- check_run_qc(prepared_wells("r2"))
+  n_flagged <- sum(default_qc$check == "cq_without_amp")
+  expect_equal(n_flagged, 5)
+  qp <- test_qpcr_settings("r2")
+  # With require_amp = FALSE these wells count as detected, but the instrument still said NO_AMP.
+  lenient <- qp$results_file |>
+    read_quantstudio_results(require_amp = FALSE) |>
+    join_platemap(read_platemap(qp$platemap_file)) |>
+    classify_and_parse_wells(qp)
+  lenient_qc <- check_run_qc(lenient)
+  expect_equal(sum(lenient_qc$check == "cq_without_amp"), n_flagged)
+  expect_setequal(lenient_qc$well_position[lenient_qc$check == "cq_without_amp"],
+                  default_qc$well_position[default_qc$check == "cq_without_amp"])
+})
+
+test_that("a well QuantStudio marked Omit is flagged (and still counted)", {
+  w <- prepared_wells("r1")
+  expect_false(any(check_run_qc(w)$check == "omitted_in_quantstudio"))
+  omitted <- dplyr::mutate(w, omit = well_position == "A1")
+  qc <- check_run_qc(omitted)
+  expect_equal(qc$well_position[qc$check == "omitted_in_quantstudio"], "A1")
+  expect_match(qc$detail[qc$check == "omitted_in_quantstudio"], "Omit.*still included in averages")
+  # Flag only: the well still enters the replicate summary.
+  expect_equal(summarise_replicates(omitted), summarise_replicates(w))
+})

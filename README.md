@@ -96,11 +96,12 @@ The six tabs, left to right:
 |---|---|
 | `blank_well_has_data` | The platemap well is empty but the instrument measured a Cq. |
 | `standard_conflict` / `ntc_conflict` | QuantStudio used the well as a standard / no-template control but the platemap names it as something else. |
-| `cq_without_amp` | There is a Cq but QuantStudio's Amp Status is not AMP (e.g. `NO_AMP`). Counted as not detected. |
+| `cq_without_amp` | There is a Cq but QuantStudio's Amp Status is not AMP (e.g. `NO_AMP`). Counted as not detected, unless `detection.require_amp` is `false` (it is still flagged then). |
 | `neg_control_with_cq` | A negative control has a Cq: possible contamination. |
 | `pos_control_not_detected` | A positive control did not amplify: the run may have failed. |
 | `unclassified` | A named well that no sample-type rule matched. |
 | `empty_base_name` | Nothing is left of the name once timepoint and fields are removed. |
+| `omitted_in_quantstudio` | QuantStudio marked the well **Omit**. It is only flagged: it is still included in the averages and the standard count, so decide yourself whether to remove it. |
 
 **Why copies can be "not available".** log10 copies are only drawn when each plotted target has a valid
 standard curve. They are switched off, with the reason shown, when: the file is a Design & Analysis "Results"
