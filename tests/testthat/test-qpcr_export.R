@@ -6,6 +6,18 @@ test_that("run log records inputs and md5", {
   expect_equal(log$inputs$results$md5, unname(digest::digest(file = qpcr_fixture("r1_stdcurve.xls"), algo = "md5")))
 })
 
+test_that("run log stores the original upload names (not Shiny's temp names) alongside md5", {
+  # Shiny saves uploads as "0.xls", "1.csv", ... in a temp folder.
+  upload_dir <- withr::local_tempdir()
+  temp_path <- file.path(upload_dir, "0.xls")
+  file.copy(qpcr_fixture("r1_stdcurve.xls"), temp_path)
+  log <- build_qpcr_run_log(list(qpcr = list()), c(results = temp_path),
+                            list(run_name = "x"), tibble::tibble(target = "WNV"),
+                            input_names = c(results = "wnv-s_iso_R1_Standard Curve Result.xls"))
+  expect_equal(log$inputs$results$file, "wnv-s_iso_R1_Standard Curve Result.xls")
+  expect_equal(log$inputs$results$md5, unname(digest::digest(file = qpcr_fixture("r1_stdcurve.xls"), algo = "md5")))
+})
+
 test_that("run log has timestamp, versions, metadata and row-wise curve status", {
   curve_status <- tibble::tibble(target = c("WNV", "SLEV"), copies_available = c(TRUE, FALSE))
   log <- build_qpcr_run_log(list(qpcr = list()), c(results = qpcr_fixture("r1_stdcurve.xls")),

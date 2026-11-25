@@ -81,8 +81,9 @@ mod_download_ui <- function(id) {
 #' @param qpcr_settings Reactive: the `qpcr` settings as chosen in the app, including the
 #'   `figures` block from the Figures tab (rules may be a tibble).
 #' @param input_paths Reactive: named character vector of the uploaded files' paths
-#'   (`results`, `platemap`), used for the run log.
-#' @param input_names Reactive: named character vector of the uploaded files' original names.
+#'   (`results`, `platemap`), used for the run log's md5 checksums.
+#' @param input_names Reactive: named character vector of the uploaded files' original names
+#'   (used for the params file paths and the run log's file names).
 #' @param metadata Reactive: QuantStudio run metadata list.
 #' @param ready Reactive: `TRUE` when every named well has a sample type (see
 #'   `classification_ok()` in [qpcr_app_server()]). Default: always ready.
@@ -147,7 +148,9 @@ mod_download_server <- function(id, analysis, plots, qpcr_settings, input_paths,
       content = function(file) {
         # A second guard: the button is already replaced when not ready.
         shiny::req(ready())
-        export_run_bundle(analysis(), plots(), bundle_config(), input_paths(), metadata(), file)
+        # input_names: the run log records the original file names, not Shiny's temp names.
+        export_run_bundle(analysis(), plots(), bundle_config(), input_paths(), metadata(), file,
+                          input_names = input_names())
       }
     )
 

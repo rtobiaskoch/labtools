@@ -9,7 +9,8 @@ build_qpcr_run_log(
   input_paths,
   qs_metadata,
   curve_status,
-  timestamp = Sys.time()
+  timestamp = Sys.time(),
+  input_names = NULL
 )
 }
 \arguments{
@@ -24,10 +25,16 @@ build_qpcr_run_log(
 \item{curve_status}{Tibble from [assess_standard_curve()].}
 
 \item{timestamp}{Time of the run (default `Sys.time()`); stored as ISO-8601 in UTC.}
+
+\item{input_names}{`NULL` (default), or a named character vector of the files'
+original names with the same names as `input_paths`. The app passes it because Shiny
+stores uploads under temporary names such as `0.xls`; the log then records the name
+the user knows. Without it (the pipeline) the base name of each path is used.}
 }
 \value{
 Named list: `timestamp`, `r_version`, `labtools_version`, `packages`,
-  `inputs`, `quantstudio`, `curve_status` (one list per row), `config`.
+  `inputs` (per file: `file` name and `md5`), `quantstudio`, `curve_status` (one list
+  per row), `config`.
 }
 \description{
 Collects everything needed to trace a result back to its inputs: timestamp, R and

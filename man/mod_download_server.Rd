@@ -26,9 +26,10 @@ mod_download_server(
 `figures` block from the Figures tab (rules may be a tibble).}
 
 \item{input_paths}{Reactive: named character vector of the uploaded files' paths
-(`results`, `platemap`), used for the run log.}
+(`results`, `platemap`), used for the run log's md5 checksums.}
 
-\item{input_names}{Reactive: named character vector of the uploaded files' original names.}
+\item{input_names}{Reactive: named character vector of the uploaded files' original names
+(used for the params file paths and the run log's file names).}
 
 \item{metadata}{Reactive: QuantStudio run metadata list.}
 

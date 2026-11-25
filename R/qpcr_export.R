@@ -21,14 +21,21 @@
 #'   (from [read_quantstudio_metadata()]).
 #' @param curve_status Tibble from [assess_standard_curve()].
 #' @param timestamp Time of the run (default `Sys.time()`); stored as ISO-8601 in UTC.
+#' @param input_names `NULL` (default), or a named character vector of the files'
+#'   original names with the same names as `input_paths`. The app passes it because Shiny
+#'   stores uploads under temporary names such as `0.xls`; the log then records the name
+#'   the user knows. Without it (the pipeline) the base name of each path is used.
 #' @return Named list: `timestamp`, `r_version`, `labtools_version`, `packages`,
-#'   `inputs`, `quantstudio`, `curve_status` (one list per row), `config`.
+#'   `inputs` (per file: `file` name and `md5`), `quantstudio`, `curve_status` (one list
+#'   per row), `config`.
 #' @export
 build_qpcr_run_log <- function(config, input_paths, qs_metadata, curve_status,
-                               timestamp = Sys.time()) {
-  # One entry per input file: base name plus md5 checksum (from the file's contents).
-  inputs <- purrr::map(input_paths, function(path) {
-    list(file = basename(path), md5 = unname(digest::digest(file = path, algo = "md5")))
+                               timestamp = Sys.time(), input_names = NULL) {
+  # One entry per input file: its name plus md5 checksum (from the file's contents). The
+  # name is the original upload name when the caller gives one, else the path's base name.
+  inputs <- purrr::imap(input_paths, function(path, key) {
+    file_name <- if (key %in% names(input_names)) input_names[[key]] else basename(path)
+    list(file = unname(file_name), md5 = unname(digest::digest(file = path, algo = "md5")))
   })
   inputs <- purrr::set_names(inputs, names(input_paths))
 
@@ -235,9 +242,11 @@ save_self_contained_widget <- function(widget, html_path) {
 #' @param qs_metadata QuantStudio run metadata list.
 #' @param zip_path Where to write the zip (a relative path is relative to the working
 #'   directory at the time of the call).
+#' @param input_names `NULL`, or the files' original names (see [build_qpcr_run_log()]).
 #' @return The absolute path of the zip written (equal to `zip_path` when that was absolute).
 #' @export
-export_run_bundle <- function(analysis, plots, config, input_paths, qs_metadata, zip_path) {
+export_run_bundle <- function(analysis, plots, config, input_paths, qs_metadata, zip_path,
+                              input_names = NULL) {
   staging_dir <- tempfile("qpcr_bundle_")
   dir.create(staging_dir)
   on.exit(unlink(staging_dir, recursive = TRUE), add = TRUE)
@@ -253,7 +262,8 @@ export_run_bundle <- function(analysis, plots, config, input_paths, qs_metadata,
   config_path <- write_run_config(config, file.path(staging_dir, params_file_name(config)),
                                    header = qpcr_params_header)
 
-  run_log <- build_qpcr_run_log(config, input_paths, qs_metadata, analysis$curve_status)
+  run_log <- build_qpcr_run_log(config, input_paths, qs_metadata, analysis$curve_status,
+                                input_names = input_names)
   log_path <- file.path(staging_dir, "run_log.yaml")
   yaml::write_yaml(run_log, log_path)
 

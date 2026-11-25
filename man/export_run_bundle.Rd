@@ -4,7 +4,15 @@
 \alias{export_run_bundle}
 \title{Export a run as a zip bundle}
 \usage{
-export_run_bundle(analysis, plots, config, input_paths, qs_metadata, zip_path)
+export_run_bundle(
+  analysis,
+  plots,
+  config,
+  input_paths,
+  qs_metadata,
+  zip_path,
+  input_names = NULL
+)
 }
 \arguments{
 \item{analysis}{List with `wells`, `qc`, `curve_status` and `summary` tibbles.}
@@ -20,6 +28,8 @@ export_run_bundle(analysis, plots, config, input_paths, qs_metadata, zip_path)
 
 \item{zip_path}{Where to write the zip (a relative path is relative to the working
 directory at the time of the call).}
+
+\item{input_names}{`NULL`, or the files' original names (see [build_qpcr_run_log()]).}
 }
 \value{
 The absolute path of the zip written (equal to `zip_path` when that was absolute).

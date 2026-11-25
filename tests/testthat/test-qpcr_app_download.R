@@ -60,6 +60,18 @@ test_that("the bundle's params file reads back as the module's rules and name fi
   })
 })
 
+test_that("the bundle's run log names the uploaded files by their original names", {
+  testthat::local_mocked_bindings(pandoc_is_available = function() FALSE)
+  shiny::testServer(mod_download_server, args = download_args(), {
+    unzipped <- withr::local_tempdir()
+    zip::unzip(output$bundle, exdir = unzipped)
+    run_log <- yaml::read_yaml(file.path(unzipped, "run_log.yaml"))
+    expect_equal(run_log$inputs$results$file, "wnv-iso_R2_Standard Curve Result.xls")
+    expect_equal(run_log$inputs$platemap$file, "iso_r2_platemap.csv")
+    expect_equal(run_log$inputs$results$md5, unname(digest::digest(file = input_paths()[["results"]], algo = "md5")))
+  })
+})
+
 test_that("a name typed on the tab names the params file and the output folder", {
   testthat::local_mocked_bindings(pandoc_is_available = function() FALSE)
   shiny::testServer(mod_download_server, args = download_args(), {
