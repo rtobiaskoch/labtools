@@ -40,10 +40,11 @@ test_that("build_bundle_config points the file paths at the original names and s
 })
 
 test_that("the bundle's params file reads back as the module's rules and name fields (R2)", {
-  skip_if_not(pandoc_is_available(), "pandoc not available")
+  # The html is not the point here: run without pandoc so the test never skips.
+  testthat::local_mocked_bindings(pandoc_is_available = function() FALSE)
   args <- download_args()
   shiny::testServer(mod_download_server, args = args, {
-    bundle_path <- output$bundle
+    expect_message(bundle_path <- output$bundle, "pandoc was not found")   # html left out (mocked)
     expect_true(file.exists(bundle_path))
     unzipped <- withr::local_tempdir()
     zip::unzip(bundle_path, exdir = unzipped)
@@ -64,7 +65,8 @@ test_that("the bundle's run log names the uploaded files by their original names
   testthat::local_mocked_bindings(pandoc_is_available = function() FALSE)
   shiny::testServer(mod_download_server, args = download_args(), {
     unzipped <- withr::local_tempdir()
-    zip::unzip(output$bundle, exdir = unzipped)
+    expect_message(bundle_path <- output$bundle, "pandoc was not found")
+    zip::unzip(bundle_path, exdir = unzipped)
     run_log <- yaml::read_yaml(file.path(unzipped, "run_log.yaml"))
     expect_equal(run_log$inputs$results$file, "wnv-iso_R2_Standard Curve Result.xls")
     expect_equal(run_log$inputs$platemap$file, "iso_r2_platemap.csv")
@@ -114,6 +116,37 @@ test_that("the tab explains what the zip holds", {
 })
 
 # ---- the whole app: loading a config, figures and download wired together ------------------
+
+# Re-run an unzipped bundle the way the pipeline would and compare every table.
+# The bundle's params file is edited as the user is told to (results_file / platemap_file
+# pointed at the real files), merged over default.yaml with load_config(), validated, and
+# analysed with analyse_qpcr_run() (which gates copies with gate_copies()). Each table is
+# written to csv and read back exactly like the bundle's csv, so the comparison covers every
+# column and value, not only the row count. `unzipped` is the bundle folder; `results` and
+# `platemap` the fixture paths. Run from the project root.
+expect_bundle_reproduced <- function(unzipped, results, platemap) {
+  params_file <- list.files(unzipped, pattern = "^params_.*\\.yaml$", full.names = TRUE)
+  expect_length(params_file, 1)
+  params <- yaml::read_yaml(params_file)
+  params$qpcr$results_file <- results
+  params$qpcr$platemap_file <- platemap
+  edited_path <- file.path(withr::local_tempdir(), basename(params_file))
+  yaml::write_yaml(params, edited_path)
+  cfg <- validate_qpcr_config(load_config(edited_path, "modules/quantstudio/config/default.yaml"))
+  rerun <- analyse_qpcr_run(cfg$qpcr$results_file, cfg$qpcr$platemap_file, cfg$qpcr)
+
+  read_table <- function(path) readr::read_csv(path, show_col_types = FALSE, guess_max = 1e5)
+  as_csv <- function(table) {
+    path <- withr::local_tempfile(fileext = ".csv", .local_envir = parent.frame())
+    readr::write_csv(table, path)
+    read_table(path)
+  }
+  tables <- c(wells = "wells", summary = "replicate_summary", qc = "qc")
+  purrr::iwalk(tables, function(file_stem, element) {
+    expect_equal(read_table(file.path(unzipped, paste0(file_stem, ".csv"))), as_csv(rerun[[element]]),
+                 label = paste0("bundle ", file_stem, ".csv"), expected.label = "the pipeline re-run")
+  })
+}
 
 # Absolute, resolved when this file is loaded (the tests below change the working directory
 # to the project root, where the app finds modules/quantstudio/config/default.yaml).
@@ -265,8 +298,8 @@ test_that("a settings file with no qpcr section is explained, and the results st
   })
 })
 
-test_that("the app's download holds a params file that reproduces the rules and name fields", {
-  skip_if_not(pandoc_is_available(), "pandoc not available")
+test_that("the app's download holds a params file that reproduces the rules, name fields and every table", {
+  testthat::local_mocked_bindings(pandoc_is_available = function() FALSE)
   withr::local_dir(test_path("../.."))
   shiny::testServer(qpcr_app_server, {
     session$setInputs(
@@ -290,7 +323,8 @@ test_that("the app's download holds a params file that reproduces the rules and 
     expect_true(classification_ok())
 
     unzipped <- withr::local_tempdir()
-    zip::unzip(output[["download-bundle"]], exdir = unzipped)
+    expect_message(bundle_path <- output[["download-bundle"]], "pandoc was not found")
+    zip::unzip(bundle_path, exdir = unzipped)
     params_file <- list.files(unzipped, pattern = "^params_.*\\.yaml$")
     expect_length(params_file, 1)
     read_back <- yaml::read_yaml(file.path(unzipped, params_file))
@@ -298,9 +332,12 @@ test_that("the app's download holds a params file that reproduces the rules and 
     expect_equal(read_back$qpcr$fields[[1]][c("name", "group")], list(name = "plate", group = FALSE))
     expect_equal(read_back$qpcr$figures$colour, "target")               # the Figures tab's choice
     expect_equal(read_back$qpcr$results_file, "r2.xls")                  # the original upload name
-    # The tables in the bundle are the app's replicate summary.
-    expect_equal(nrow(readr::read_csv(file.path(unzipped, "replicate_summary.csv"), show_col_types = FALSE)),
-                 nrow(analysis()$summary))
+    # Every table in the bundle (wells, replicate summary, QC) is what the pipeline gives
+    # for the bundle's params file: app and pipeline agree cell for cell.
+    expect_bundle_reproduced(unzipped, file.path(fixture_directory, "r2_stdcurve.xls"),
+                             file.path(fixture_directory, "r2_platemap.csv"))
+    expect_true("copies_available" %in% names(readr::read_csv(file.path(unzipped, "wells.csv"),
+                                                              show_col_types = FALSE)))
   })
 })
 
@@ -313,7 +350,7 @@ test_that("the page has Figures and Download tabs wired to their modules", {
 })
 
 test_that("facet / colour / line type 'none' survive download -> re-upload -> pipeline", {
-  skip_if_not(pandoc_is_available(), "pandoc not available")
+  testthat::local_mocked_bindings(pandoc_is_available = function() FALSE)
   withr::local_dir(test_path("../.."))
   work_dir <- withr::local_tempdir()
   params_path <- file.path(work_dir, "params_none.yaml")
@@ -330,7 +367,8 @@ test_that("facet / colour / line type 'none' survive download -> re-upload -> pi
     session$setInputs(`rules-rules_table_cell_edit` = data.frame(row = n_rules, col = 2, value = "unlabelled"))
     session$setInputs(`figures-facet` = "none", `figures-colour` = "none", `figures-linetype` = "none")
     unzipped <- file.path(work_dir, "bundle")
-    zip::unzip(output[["download-bundle"]], exdir = unzipped)
+    expect_message(bundle_path <- output[["download-bundle"]], "pandoc was not found")
+    zip::unzip(bundle_path, exdir = unzipped)
     file.copy(list.files(unzipped, pattern = "^params_.*\\.yaml$", full.names = TRUE), params_path)
   })
   written <- yaml::read_yaml(params_path)$qpcr$figures
