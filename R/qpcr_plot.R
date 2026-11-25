@@ -493,11 +493,12 @@ plot_standard_curve <- function(wells, curve_status) {
                                       "efficiency"), "curve_status")
 
   # Panel title per target: the fit statistics when the curve is usable, else the name.
+  # Slope and R² to 4 decimals: at 3, an R² of 0.9998 would print as "1.000".
   panel_labels <- curve_status |>
     dplyr::mutate(
       facet_label = dplyr::if_else(
         .data$copies_available,
-        sprintf("%s: slope %.2f, R² %.3f, efficiency %.1f%%",
+        sprintf("%s: slope %.4f, R² %.4f, efficiency %.1f%%",
                 .data$target, .data$slope, .data$r2, .data$efficiency),
         .data$target
       )

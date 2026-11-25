@@ -204,3 +204,13 @@ test_that("the QC table has one explanation column: no repeated text, Cq to 2 de
   expect_false(any(grepl("Cq [0-9]+\\.[0-9]{3,}", qc$detail)))
   expect_true(any(grepl("Cq [0-9]+\\.[0-9]{2}\\b", qc$detail)))
 })
+
+test_that("the curve card gives slope and R² to 4 decimals", {
+  surv <- prepared_wells("surv")
+  status <- assess_standard_curve(surv)
+  wnv_card <- as.character(make_curve_card(status[status$target == "WNV", ]))
+  expect_match(wnv_card, "slope -3.0675", fixed = TRUE)
+  expect_match(wnv_card, "R² 0.9998", fixed = TRUE)
+  r1_card <- as.character(make_curve_card(assess_standard_curve(prepared_wells("r1"))))
+  expect_match(r1_card, "slope -3.2275", fixed = TRUE)
+})

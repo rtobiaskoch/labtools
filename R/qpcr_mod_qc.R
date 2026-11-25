@@ -31,12 +31,13 @@ format_qc_table <- function(qc) {
 }
 
 # One bslib value box for a target; `status` is one row of assess_standard_curve().
-# Green when copies are available, amber (with the reason) when they are not.
+# Green when copies are available, amber (with the reason) when they are not. Slope and R²
+# to 4 decimals (as on the standard-curve figure), so an R² of 0.9998 is not shown as 1.000.
 make_curve_card <- function(status) {
   if (isTRUE(status$copies_available)) {
     bslib::value_box(
       title = status$target, value = "Copies available", theme = "success",
-      shiny::p(sprintf("Standard curve: slope %.2f, R² %.3f, efficiency %.0f%%.",
+      shiny::p(sprintf("Standard curve: slope %.4f, R² %.4f, efficiency %.0f%%.",
                        status$slope, status$r2, status$efficiency)),
       shiny::p(paste(status$n_standards_detected, "standard wells amplified."))
     )

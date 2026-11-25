@@ -107,7 +107,7 @@ test_that("standard curve explains a missing curve", {
   expect_true(any(grepl("no standard curve", layer_labels(p))))
 })
 
-test_that("standard curve draws points and a subtitle with the fit for a good curve", {
+test_that("standard curve draws points and a panel title with the fit for a good curve", {
   w <- prepared_wells("r1")
   status <- assess_standard_curve(w)
   p <- plot_standard_curve(w, status)
@@ -133,4 +133,15 @@ test_that("plotting does not modify its inputs", {
   invisible(ggplot2::ggplot_build(plot_sample_overview(w)))
   expect_identical(w, w_before)
   expect_identical(s, s_before)
+})
+
+test_that("standard curve panel titles give slope and R² to 4 decimals (R² 0.9998 is not '1.000')", {
+  surv <- prepared_wells("surv")
+  surv_labels <- unique(as.character(plot_standard_curve(surv, assess_standard_curve(surv))$data$facet_label))
+  wnv_label <- surv_labels[startsWith(surv_labels, "WNV")]
+  expect_match(wnv_label, "slope -3.0675", fixed = TRUE)
+  expect_match(wnv_label, "R² 0.9998", fixed = TRUE)
+  r1 <- prepared_wells("r1")
+  r1_labels <- unique(as.character(plot_standard_curve(r1, assess_standard_curve(r1))$data$facet_label))
+  expect_match(r1_labels, "slope -3.2275", fixed = TRUE)
 })
