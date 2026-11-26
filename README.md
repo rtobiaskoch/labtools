@@ -6,22 +6,22 @@
 
 ## Quickstart
 
-```r
-# 1. Restore package environment
-#    NOTE: renv is not initialised in this project yet (there is no renv.lock), so skip this
-#    line for now and install the packages named in DESCRIPTION by hand.
-renv::init()
+Packages: renv is not set up for this project yet (there is no `renv.lock`), so there is
+nothing to restore. Install the packages listed under `Imports` (and, for the tests,
+`Suggests`) in `DESCRIPTION` by hand. Do not run `renv::init()` to "restore": it
+initialises a new renv project, it does not restore one.
 
-# 2. Load project functions
+```r
+# 1. Load project functions
 devtools::load_all(".")
 
-# 3. Plot one run in the point-and-click app (lab members: start here)
+# 2. Plot one run in the point-and-click app (lab members: start here)
 run_qpcr_app()
 
-# 4. ... or run the pipeline for every plate in modules/quantstudio/config/
+# 3. ... or run the pipeline for every plate in modules/quantstudio/config/
 targets::tar_make()
 
-# 5. Visualize the dependency graph
+# 4. Visualize the dependency graph
 targets::tar_visnetwork()
 ```
 
@@ -114,7 +114,8 @@ the interactive `timecourse.html` and `overview.html` (open in any browser; no i
 `wells.csv`, `replicate_summary.csv` and `qc.csv`, `params_<analysis name>.yaml` (every setting you chose),
 `run_log.yaml` and `sessionInfo.txt` (when it was made, with which package versions).
 
-The zip's `params_<name>.yaml` can be used by the pipeline later: see "Add a plate" below. Before using
+The zip's `params_<name>.yaml` can be used by the pipeline later: see "Add or remove a plate" (under
+"Running the pipeline") below. Before using
 it, edit `results_file`, `platemap_file` and `output_dir` inside it, because they point to the files
 as they were named when uploaded in the app.
 
@@ -236,6 +237,21 @@ targets::tar_meta(fields = error, complete_only = TRUE)
 Fix that params file (or input file) and run `tar_make()` again. Only that
 plate is rebuilt; plates that finished are skipped.
 
+**Interactive `.html` figures missing or out of date.** Without pandoc the
+pipeline still writes the png/pdf figures and the tables, but no
+`timecourse.html` / `overview.html`. Installing pandoc later does not make
+`tar_make()` rebuild them: nothing the pipeline tracks has changed, so the
+outputs target counts as up to date. Files left in an `output_dir` by an
+earlier run (e.g. an old `timecourse.html`) are also not removed. Force the
+outputs to be rewritten with:
+
+```r
+targets::tar_invalidate(tidyselect::starts_with("quantstudio_outputs"))
+targets::tar_make()
+```
+
+### Add or remove a plate
+
 To add a plate, add a `params_<runid>.yaml`: copy an existing one, give it a
 new `analysis_name` and `output_dir`, and point `results_file` and
 `platemap_file` at the new files. The next `tar_make()` builds it. A settings
@@ -278,8 +294,23 @@ See `project_structure.md` for the full directory layout and conventions.
 
 ## Configuration
 
-Analysis parameters live in `config/default.yaml`. Override per-experiment
-in `config/params_<runid>.yaml`.
+The qPCR settings live in `modules/quantstudio/config/`:
+
+- `default.yaml`: the module defaults (timepoint pattern, detection, standards, figure options,
+  the rules preset), shared by every plate and used by the app as its starting settings.
+- `params_<runid>.yaml`: one per plate, merged over `default.yaml` key by key (see
+  "Running the pipeline" above). Sample-type rules come from `inst/presets/qpcr_rules_default.yaml`
+  unless the params file lists its own `rules:` (used as a whole, never merged with the preset)
+  or names another `rules_preset:`.
+
+Merging works key by key, so a params file can add or change a reference label
+(`timepoint: {reference_labels: {"_V": "V"}}` keeps the default `"_S": "S"` and adds `"_V"`),
+but it cannot remove a single default entry: a map you give is merged into the default map.
+The only way to drop `"_S"` is to remove the whole map with `reference_labels: ~` (no
+reference labels at all).
+
+The top-level `config/default.yaml` comes from the project template; the qPCR app and pipeline
+do not read it (they always pass `modules/quantstudio/config/default.yaml` to `load_config()`).
 
 ## Testing
 

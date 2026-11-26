@@ -25,4 +25,3 @@ that convert Cq to genome copies. (2) Virus isolate growth time courses: a stock
 samples (`_d0`, `_d2`, ...), with Cq (or copies) plotted over time. Detected = numeric Cq and Amp Status AMP;
 non-detects never enter averages (McCall et al. 2014) and are only drawn at Cq 40 on the time course; copies are
 shown only with a valid standard curve (MIQE, Bustin et al. 2009).
-<!-- One paragraph explaining the scientific question this project addresses -->
