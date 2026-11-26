@@ -107,7 +107,11 @@ The six tabs, left to right:
 standard curve. They are switched off, with the reason shown, when: the file is a Design & Analysis "Results"
 export (no quantities); QuantStudio reported no standard curve (all slopes missing); QuantStudio used wells as
 standards that your platemap names as samples or controls; or fewer than 3 standard wells amplified
-(`standards.min_detected`). Cq plots are always available.
+(`standards.min_detected`). Cq plots are always available. The tables follow the same rule: in
+`replicate_summary.csv` the `mean_log10_quantity` is blank for a target without a valid curve, and always
+blank for standards (the amount loaded is nominal, not a measurement); `wells.csv` and
+`replicate_summary.csv` have a `copies_available` column per target. `wells.csv` keeps QuantStudio's raw
+`quantity`, so read it together with `copies_available`.
 
 **What is in the download zip.** The figures as `.png` and `.pdf` (`timecourse`, `overview`, `standard_curve`),
 the interactive `timecourse.html` and `overview.html` (open in any browser; no internet needed), the tables
