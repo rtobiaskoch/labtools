@@ -12,7 +12,7 @@ Imports:
     yaml,
     tidyverse,
     readxl,
-    dplyr,
+    dplyr (>= 1.1.0),
     tidyr,
     stringr,
     purrr,
@@ -28,10 +28,16 @@ Imports:
     bslib,
     DT,
     plotly,
-    htmlwidgets
+    htmlwidgets,
+    htmltools,
+    grDevices,
+    stats,
+    tools,
+    utils
 Suggests:
+    pkgload,
     rmarkdown,
-    testthat (>= 3.0.0),
+    testthat (>= 3.1.5),
     withr,
     writexl
 Config/testthat/edition: 3

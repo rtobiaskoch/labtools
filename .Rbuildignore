@@ -1,0 +1,16 @@
+^modules$
+^data$
+^_targets\.R$
+^_targets$
+^\.superpowers$
+^output$
+^docs$
+^sandbox$
+^scripts$
+^bin$
+^config$
+^notebooks$
+^CLAUDE\.md$
+^CLAUDE_CHANGES\.md$
+^\.lintr$
+^\.claude$
