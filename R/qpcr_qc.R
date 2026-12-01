@@ -58,8 +58,9 @@ first_non_na <- function(x) {
 #'     names it as something other than a standard.}
 #'   \item{`ntc_conflict`}{QuantStudio marked the well NTC but the platemap names it as
 #'     something other than a negative control.}
-#'   \item{`cq_without_amp`}{a numeric Cq whose Amp Status is not "AMP" (e.g. "NO_AMP"),
-#'     whether or not `require_amp` let it count as detected.}
+#'   \item{`cq_without_amp`}{a numeric Cq whose Amp Status is not "AMP" (e.g. "NO_AMP" or
+#'     "INCONCLUSIVE"), whether or not it counts as detected (see `require_amp` and
+#'     `count_inconclusive`; the detail says when it does).}
 #'   \item{`neg_control_with_cq`}{a negative control with any numeric Cq.}
 #'   \item{`pos_control_not_detected`}{a positive control that did not amplify.}
 #'   \item{`unclassified`}{named well that no name rule matched.}
@@ -97,7 +98,10 @@ check_run_qc <- function(wells) {
     # require_amp = FALSE lets such a Cq count as detected.
     list(check = "cq_without_amp",
          flagged = has_cq & !(wells$amp_status %in% "AMP"),
-         detail = paste0(cq_text, " but Amp Status is ", dplyr::coalesce(wells$amp_status, "missing"), ".")),
+         # Say when the well nevertheless enters the averages (an INCONCLUSIVE call is counted
+         # as detected by default), so the flag is not read as "left out".
+         detail = paste0(cq_text, " but Amp Status is ", dplyr::coalesce(wells$amp_status, "missing"), ".",
+                         dplyr::if_else(wells$detected, " It is counted as detected.", ""))),
     list(check = "neg_control_with_cq",
          flagged = wells$role %in% "neg_control" & has_cq,
          detail = paste0("Negative control with ", cq_text, ".")),

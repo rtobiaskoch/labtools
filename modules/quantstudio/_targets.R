@@ -106,8 +106,12 @@ qpcr_run_targets <- function(run_id, config_path) {
     # run config changes (e.g. a rule), this target re-runs but returns the same value, so
     # targets skips re-reading the results file.
     step_target("require_amp", bquote(.(ref("config"))$qpcr$detection$require_amp)),
+    # Whether an INCONCLUSIVE well with a Cq counts as detected (absent = TRUE, as in the app).
+    step_target("count_inconclusive",
+                bquote(.(ref("config"))$qpcr$detection$count_inconclusive %||% TRUE)),
     step_target("results", bquote(
-      read_quantstudio_results(.(ref("results_file")), require_amp = .(ref("require_amp")))
+      read_quantstudio_results(.(ref("results_file")), require_amp = .(ref("require_amp")),
+                               count_inconclusive = .(ref("count_inconclusive")))
     )),
     step_target("metadata", bquote(read_quantstudio_metadata(.(ref("results_file"))))),
     step_target("platemap", bquote(read_platemap(.(ref("platemap_file"))))),

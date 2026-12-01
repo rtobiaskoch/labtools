@@ -63,12 +63,19 @@ read_quantstudio_metadata <- function(path) {
 #'
 #' @param path Path to a classic results workbook or a D&A "Standard Curve Result" .xls.
 #' @param require_amp If TRUE (default) a well is `detected` only when it has a numeric
-#'   Cq AND the instrument's Amp Status is "AMP". If FALSE, any numeric Cq counts.
+#'   Cq AND the instrument's Amp Status is "AMP" (or "INCONCLUSIVE", see
+#'   `count_inconclusive`). If FALSE, any numeric Cq counts.
+#' @param count_inconclusive If TRUE (default) a well whose Amp Status is "INCONCLUSIVE" and
+#'   that has a numeric Cq counts as `detected`, as if it were "AMP". The figures draw such
+#'   wells as stars so they stay visible. If FALSE they are not detected, like "NO_AMP".
+#'   Only used when `require_amp` is TRUE.
 #' @return A tibble with columns well_position, target, task, reporter, cq_raw, cq,
-#'   quantity, slope, intercept, r2, efficiency, amp_status, format, omit, detected.
-#'   Columns absent from the export (e.g. slope in a D&A Results file) are NA_real_.
+#'   quantity, slope, intercept, r2, efficiency, amp_status, format, omit, detected,
+#'   inconclusive (a numeric Cq with Amp Status "INCONCLUSIVE", whether or not it counts
+#'   as detected). Columns absent from the export (e.g. slope in a D&A Results file) are
+#'   NA_real_.
 #' @export
-read_quantstudio_results <- function(path, require_amp = TRUE) {
+read_quantstudio_results <- function(path, require_amp = TRUE, count_inconclusive = TRUE) {
   raw <- read_quantstudio_raw(path)
 
   # Re-read from the header row as all-text so "Undetermined" survives; numbers are
@@ -83,7 +90,7 @@ read_quantstudio_results <- function(path, require_amp = TRUE) {
     )
   }
 
-  standardise_quantstudio_table(results_table, format, require_amp)
+  standardise_quantstudio_table(results_table, format, require_amp, count_inconclusive)
 }
 
 # ---- internal helpers ---------------------------------------------------------------
@@ -125,7 +132,8 @@ read_quantstudio_raw <- function(path) {
 }
 
 # Map a raw results table (all text) onto the common schema.
-standardise_quantstudio_table <- function(results_table, format, require_amp) {
+standardise_quantstudio_table <- function(results_table, format, require_amp,
+                                          count_inconclusive = TRUE) {
   # Source column name for each common field, per export family.
   col_map <- if (format == "classic") {
     c(well_position = "Well Position", target = "Target Name", task = "Task", reporter = "Reporter",
@@ -156,11 +164,18 @@ standardise_quantstudio_table <- function(results_table, format, require_amp) {
       amp_status = toupper(gsub(" ", "_", amp_status)), # "No Amp" -> "NO_AMP"
       omit = dplyr::coalesce(toupper(omit) == "TRUE", FALSE), # text "TRUE"/"FALSE" -> logical
       format = format,
+      # INCONCLUSIVE call with a Cq to draw. The figures mark these wells with a star.
+      inconclusive = !is.na(cq) & dplyr::coalesce(amp_status == "INCONCLUSIVE", FALSE),
       # Classic files report "Amp" for some wells with no Cq, so a numeric Cq is always required.
-      detected = !is.na(cq) & (!require_amp | dplyr::coalesce(amp_status == "AMP", FALSE))
+      # An inconclusive well counts as detected when `count_inconclusive` says so.
+      detected = !is.na(cq) & (
+        !require_amp |
+          dplyr::coalesce(amp_status == "AMP", FALSE) |
+          (count_inconclusive & inconclusive)
+      )
     ) |>
     dplyr::select(
       well_position, target, task, reporter, cq_raw, cq, quantity, slope, intercept, r2,
-      efficiency, amp_status, format, omit, detected
+      efficiency, amp_status, format, omit, detected, inconclusive
     )
 }

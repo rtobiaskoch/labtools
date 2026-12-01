@@ -27,7 +27,7 @@ plot_timecourse_interactive <- function(wells, summary, y_var = c("cq", "log10_q
                              linetype = linetype, reverse_cq_axis = reverse_cq_axis, nd_cq = nd_cq,
                              hover = TRUE)
   # tooltip = "text": show only the text column, not plotly's default x/y/colour lines.
-  plotly::ggplotly(p, tooltip = "text")
+  add_plotly_subtitle(plotly::ggplotly(p, tooltip = "text"), p)
 }
 
 #' Interactive sample-type overview
@@ -40,5 +40,20 @@ plot_timecourse_interactive <- function(wells, summary, y_var = c("cq", "log10_q
 #' @export
 plot_overview_interactive <- function(wells, reverse_cq_axis = TRUE) {
   p <- build_overview_plot(wells, reverse_cq_axis = reverse_cq_axis, hover = TRUE)
-  plotly::ggplotly(p, tooltip = "text")
+  add_plotly_subtitle(plotly::ggplotly(p, tooltip = "text"), p)
+}
+
+# plotly::ggplotly() drops a ggplot's subtitle, so put it back as the widget's title (small,
+# left-aligned, like a ggplot subtitle). Only when the ggplot has one: that is, when an
+# inconclusive well is drawn as a star and the note explains it. Pure; returns the widget.
+add_plotly_subtitle <- function(widget, p) {
+  subtitle <- ggplot2::get_labs(p)$subtitle
+  if (is.null(subtitle)) {
+    return(widget)
+  }
+  plotly::layout(
+    widget,
+    title = list(text = subtitle, x = 0, xanchor = "left", font = list(size = 13)),
+    margin = list(t = 60)
+  )
 }

@@ -28,7 +28,7 @@ qpcr_y_vars <- c("cq", "log10_quantity")
 # time in check_one_field() because qpcr_summarise.R is loaded after this file.
 qpcr_reserved_columns <- c(
   "well_position", "target", "task", "reporter", "cq_raw", "cq", "quantity", "slope",
-  "intercept", "r2", "efficiency", "amp_status", "format", "omit", "detected",
+  "intercept", "r2", "efficiency", "amp_status", "format", "omit", "detected", "inconclusive",
   "sample_name", "sample_type", "role", "base_name", "timepoint_label", "timepoint_day",
   "timepoint_x", "copies_available"
 )
@@ -224,8 +224,8 @@ grouping_field_names <- function(fields) {
 #' Checks, in order: the results and platemap files exist; every rule (from
 #' `qpcr$rules`, or from `qpcr$rules_preset` when the config has none) has `match_type`,
 #' `pattern`, `sample_type` and `role`, with an allowed `match_type` and `role`; the
-#' `ignore_case` and `detection$require_amp` are true/false and `standards$min_detected` is a
-#' number; the timepoint and each name field have a usable pattern (in regex mode, exactly one
+#' `ignore_case` and `detection$require_amp` are true/false, `detection$count_inconclusive`
+#' (optional) is true/false and `standards$min_detected` is a number; the timepoint and each name field have a usable pattern (in regex mode, exactly one
 #' capture group); field names are unique and do not clash with columns the analysis
 #' already creates; a field's `group`, when given, is `TRUE` or `FALSE`; `figures$y_var`
 #' is `"cq"` or `"log10_quantity"`; `figures$nd_cq`, when given, is a single positive,
@@ -283,6 +283,11 @@ validate_qpcr_config <- function(config, check_files = TRUE) {
   }
   if (!is_flag(qpcr$detection$require_amp)) {
     abort_config("qpcr$detection$require_amp", "must be true or false.")
+  }
+  # Optional (absent = TRUE, so older run configs keep working); when given it must be a flag.
+  count_inconclusive <- qpcr$detection$count_inconclusive
+  if (!is.null(count_inconclusive) && !is_flag(count_inconclusive)) {
+    abort_config("qpcr$detection$count_inconclusive", "must be true or false.")
   }
   min_detected <- qpcr$standards$min_detected
   if (!(is.numeric(min_detected) && length(min_detected) == 1 && !is.na(min_detected) && min_detected >= 0)) {
@@ -394,7 +399,8 @@ classify_and_parse_wells <- function(wells, qpcr, preset_path = NULL) {
 #' @param results_path Path to the QuantStudio results export (`.xls`/`.xlsx`).
 #' @param platemap_path Path to the 8 x 12 platemap CSV.
 #' @param qpcr The `qpcr` block of a run config (uses `rules`/`rules_preset`,
-#'   `ignore_case`, `timepoint`, `fields`, `detection$require_amp`, `standards$min_detected`).
+#'   `ignore_case`, `timepoint`, `fields`, `detection$require_amp`,
+#'   `detection$count_inconclusive` (default TRUE), `standards$min_detected`).
 #'   Replicates are grouped by the fields that [grouping_field_names()] returns.
 #' @return Named list: `wells`, `qc`, `curve_status`, `summary`. `wells` and `summary` went
 #'   through [gate_copies()]: they carry `copies_available`, and the summary's
@@ -408,7 +414,10 @@ analyse_qpcr_run <- function(results_path, platemap_path, qpcr) {
   # (modules/quantstudio/_targets.R): read -> join -> classify -> parse. The last two
   # steps are shared with the app and the pipeline through classify_and_parse_wells().
   wells_parsed <- results_path |>
-    read_quantstudio_results(require_amp = qpcr$detection$require_amp) |>
+    read_quantstudio_results(
+      require_amp = qpcr$detection$require_amp,
+      count_inconclusive = qpcr$detection$count_inconclusive %||% TRUE
+    ) |>
     join_platemap(read_platemap(platemap_path)) |>
     classify_and_parse_wells(qpcr)
 

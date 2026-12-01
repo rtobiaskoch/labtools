@@ -216,3 +216,16 @@ test_that("the figures module shows the non-detect note under the timecourse", {
     expect_match(as.character(output$timecourse_help$html), "plotted at Cq 39", fixed = TRUE)
   }))
 })
+
+# ---- the Figures sidebar must not start hidden ----
+# The default (open on desktop, closed on mobile) is decided once at page load from the
+# window width; in a narrow or not-yet-laid-out frame the figure options start hidden.
+# `open = "open"` starts it open at every size but keeps the toggle, so it can still be
+# collapsed to give the plots the full width.
+
+test_that("the Figures sidebar starts open on desktop and mobile and can still be collapsed", {
+  html <- as.character(mod_figures_ui("figures"))
+  expect_match(html, 'data-open-desktop="open"', fixed = TRUE)
+  expect_match(html, 'data-open-mobile="open"', fixed = TRUE)
+  expect_match(html, "collapse-toggle", fixed = TRUE)
+})

@@ -23,8 +23,9 @@ target (a duplex plate can give two rows for one well). Checks:
     names it as something other than a standard.}
   \item{`ntc_conflict`}{QuantStudio marked the well NTC but the platemap names it as
     something other than a negative control.}
-  \item{`cq_without_amp`}{a numeric Cq whose Amp Status is not "AMP" (e.g. "NO_AMP"),
-    whether or not `require_amp` let it count as detected.}
+  \item{`cq_without_amp`}{a numeric Cq whose Amp Status is not "AMP" (e.g. "NO_AMP" or
+    "INCONCLUSIVE"), whether or not it counts as detected (see `require_amp` and
+    `count_inconclusive`; the detail says when it does).}
   \item{`neg_control_with_cq`}{a negative control with any numeric Cq.}
   \item{`pos_control_not_detected`}{a positive control that did not amplify.}
   \item{`unclassified`}{named well that no name rule matched.}

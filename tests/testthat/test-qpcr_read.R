@@ -54,7 +54,7 @@ common_schema_classes <- c(
   well_position = "character", target = "character", task = "character", reporter = "character",
   cq_raw = "character", cq = "numeric", quantity = "numeric", slope = "numeric",
   intercept = "numeric", r2 = "numeric", efficiency = "numeric", amp_status = "character",
-  format = "character", omit = "logical", detected = "logical"
+  format = "character", omit = "logical", detected = "logical", inconclusive = "logical"
 )
 
 test_that("every format returns exactly the common schema (names, order, classes)", {

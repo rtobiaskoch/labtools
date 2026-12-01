@@ -179,7 +179,11 @@ qpcr_app_server <- function(input, output, session,
   default_settings <- qpcr_default_settings(defaults_path)
 
   # ---- step 1: upload ----
-  upload <- mod_upload_server("upload", default_require_amp = default_settings$detection$require_amp)
+  upload <- mod_upload_server(
+    "upload",
+    default_require_amp = default_settings$detection$require_amp,
+    default_count_inconclusive = default_settings$detection$count_inconclusive %||% TRUE
+  )
 
   # The uploaded run config's qpcr block and, when the file cannot be read, why. An
   # unreadable file raises a "silent" error with the reason (see read_or_explain()); it is

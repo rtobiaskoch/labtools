@@ -12,7 +12,8 @@ analyse_qpcr_run(results_path, platemap_path, qpcr)
 \item{platemap_path}{Path to the 8 x 12 platemap CSV.}
 
 \item{qpcr}{The `qpcr` block of a run config (uses `rules`/`rules_preset`,
-`ignore_case`, `timepoint`, `fields`, `detection$require_amp`, `standards$min_detected`).
+`ignore_case`, `timepoint`, `fields`, `detection$require_amp`,
+`detection$count_inconclusive` (default TRUE), `standards$min_detected`).
 Replicates are grouped by the fields that [grouping_field_names()] returns.}
 }
 \value{

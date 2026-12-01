@@ -140,6 +140,10 @@ mod_upload_ui <- function(id) {
     fillable = FALSE, fill = FALSE,
     sidebar = bslib::sidebar(
       width = 340,
+      # "always": the file inputs live here, so it must never start (or be left) collapsed.
+      # The default is decided once at page load from the window width and can start closed
+      # in a narrow or not-yet-laid-out frame (e.g. a hosted page).
+      open = "always",
       shiny::fileInput(ns("results"), "1. QuantStudio results (.xls / .xlsx)",
                        accept = c(".xls", ".xlsx")),
       shiny::fileInput(ns("platemap"), "2. Platemap (.csv, 8 rows x 12 columns)",
@@ -164,13 +168,15 @@ mod_upload_ui <- function(id) {
 #' @param id Module id.
 #' @param default_require_amp Used for the reader's `require_amp` when an uploaded run.yaml
 #'   does not set `detection$require_amp` (the app passes the value from the defaults file).
+#' @param default_count_inconclusive The same for `detection$count_inconclusive`: whether a
+#'   well with Amp Status INCONCLUSIVE and a Cq counts as detected.
 #' @return A named list of reactives: `results` (tibble), `platemap` (tibble), `wells`
 #'   (results joined to the platemap), `metadata` (list from [read_quantstudio_metadata()]),
 #'   `input_paths` (named character, temp paths), `input_names` (named character, the
 #'   original file names) and `loaded_config` (the `qpcr` list of an uploaded run.yaml, or
 #'   `NULL`).
 #' @export
-mod_upload_server <- function(id, default_require_amp = TRUE) {
+mod_upload_server <- function(id, default_require_amp = TRUE, default_count_inconclusive = TRUE) {
   shiny::moduleServer(id, function(input, output, session) {
 
     # ---- optional run.yaml: its `qpcr` block (NULL when none was uploaded) ----
@@ -195,10 +201,13 @@ mod_upload_server <- function(id, default_require_amp = TRUE) {
       # app on the Upload tab) must not stop the results from loading, so its error is ignored here.
       uploaded_config <- tryCatch(loaded_config(), shiny.silent.error = function(e) NULL)
       require_amp <- uploaded_config$detection$require_amp %||% default_require_amp
+      count_inconclusive <- uploaded_config$detection$count_inconclusive %||% default_count_inconclusive
       # The reader emits a message (not an error) for a D&A "Results" export; show it to
       # the user as a notification rather than losing it in the R console.
       withCallingHandlers(
-        read_or_explain(function() read_quantstudio_results(input$results$datapath, require_amp)),
+        read_or_explain(function() {
+          read_quantstudio_results(input$results$datapath, require_amp, count_inconclusive)
+        }),
         message = function(m) {
           shiny::showNotification(trimws(conditionMessage(m)), type = "warning", duration = 15)
           invokeRestart("muffleMessage")

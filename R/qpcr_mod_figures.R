@@ -110,6 +110,9 @@ mod_figures_ui <- function(id) {
     fillable = FALSE, fill = FALSE,
     sidebar = bslib::sidebar(
       width = 320,
+      # Starts open at every window size (the default can start closed in a narrow or
+      # not-yet-laid-out frame) but keeps its toggle, so the plots can be given the full width.
+      open = "open",
       # Drawn by the server: the copies option is disabled when the run has no usable curve.
       shiny::uiOutput(ns("y_var_ui")),
       shiny::selectInput(ns("colour"), "Colour by", choices = choices$colour),

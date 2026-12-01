@@ -22,6 +22,6 @@
 RT-qPCR on a QuantStudio 3 for two kinds of work. (1) West Nile virus (WNV) / St. Louis encephalitis virus
 (SLEV) surveillance of mosquito pools: duplex plates (WNV FAM, SLEV VIC) with standard curves
 that convert Cq to genome copies. (2) Virus isolate growth time courses: a stock sample (`_S`) followed by day
-samples (`_d0`, `_d2`, ...), with Cq (or copies) plotted over time. Detected = numeric Cq and Amp Status AMP;
-non-detects never enter averages (McCall et al. 2014) and are only drawn at Cq 40 on the time course; copies are
+samples (`_d0`, `_d2`, ...), with Cq (or copies) plotted over time. Detected = numeric Cq and Amp Status AMP (or INCONCLUSIVE with a Cq, drawn as a star:
+`detection.count_inconclusive`, default true); non-detects never enter averages (McCall et al. 2014) and are only drawn at Cq 40 on the time course; copies are
 shown only with a valid standard curve (MIQE, Bustin et al. 2009).

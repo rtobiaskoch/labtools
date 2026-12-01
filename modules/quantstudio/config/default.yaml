@@ -16,7 +16,9 @@ qpcr:
   # before the first day, in this order: "_S" (stock) -> "S".
   timepoint: {mode: simple, pattern: "_d", reference_labels: {"_S": "S"}}
   # Wells QuantStudio marked NO_AMP count as not detected even when they have a Cq.
-  detection: {require_amp: true}
+  # count_inconclusive: a well with Amp Status INCONCLUSIVE and a Cq counts as detected (it is
+  # drawn as a star, and the figure's subtitle says so). false = treat it like NO_AMP.
+  detection: {require_amp: true, count_inconclusive: true}
   # Detected standard wells needed per target before copy numbers are shown.
   standards: {min_detected: 3}
   # y_var: cq | log10_quantity (log10 copies only when every plotted target has a valid

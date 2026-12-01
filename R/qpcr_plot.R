@@ -106,6 +106,41 @@ nd_note <- function(y_var, nd_cq) {
   if (y_var == "cq") paste0("Cq ", format(nd_cq)) else "the axis floor"
 }
 
+# ---- inconclusive wells: stars and the subtitle note ------------------------------------
+# A well whose Amp Status is INCONCLUSIVE and that has a Cq counts as detected (the setting
+# `detection$count_inconclusive`, see read_quantstudio_results()), so it sits at its own Cq
+# like any detected well. It is drawn as a star (pch 8; plotly shows it as an asterisk
+# marker) instead of a dot, and the figure's subtitle says what the star means.
+inconclusive_shape <- 8
+
+# One note per figure kind: the standard curve's line is QuantStudio's own fit, not ours.
+inconclusive_note <- "Stars: inconclusive result (Amp Status INCONCLUSIVE); counted as detected."
+inconclusive_note_curve <- paste0("Stars: inconclusive standards (Amp Status INCONCLUSIVE); ",
+                                  "the line is QuantStudio's own fit.")
+
+# Which wells are drawn as stars: inconclusive, detected and with a Cq. `wells` needs
+# `detected` and `cq`; a table with no `inconclusive` column (hand-built, or from an older
+# run) simply has no stars. Pure; one TRUE/FALSE per row.
+is_inconclusive_star <- function(wells) {
+  flag <- if ("inconclusive" %in% names(wells)) wells$inconclusive else rep(FALSE, nrow(wells))
+  flag %in% TRUE & wells$detected %in% TRUE & !is.na(wells$cq)
+}
+
+# The star layer, or NULL when no well is a star: adding NULL to a ggplot changes nothing, so
+# a plot without stars has no empty extra layer (and plotly no empty trace). `data` is the
+# star rows only; `mapping` NULL inherits the plot's aesthetics. Other arguments go to geom_point().
+star_layer <- function(data, mapping = NULL, ...) {
+  if (nrow(data) == 0) {
+    return(NULL)
+  }
+  ggplot2::geom_point(data = data, mapping = mapping, shape = inconclusive_shape, ...)
+}
+
+# Add the subtitle to a ggplot only when a star is drawn on it. Pure; returns the plot.
+add_inconclusive_subtitle <- function(p, any_star, note = inconclusive_note) {
+  if (any_star) p + ggplot2::labs(subtitle = note) else p
+}
+
 # The Cq at which the timecourse actually draws non-detects. Normally `nd_cq` (from
 # `figures$nd_cq`), but when a DETECTED well on the timecourse (one with a timepoint) has a
 # Cq >= nd_cq, non-detects would sit among real measurements; they are then drawn at
@@ -141,8 +176,12 @@ build_well_hover_text <- function(wells, field_columns = character(), nd_note = 
     has_copies, paste0("log10 copies ", format_hover_number(log10(dplyr::if_else(has_copies, wells$quantity, 1)))),
     NA_character_
   )
+  # Stars say why they are stars (NA lines are dropped by paste_hover_lines()).
+  star_text <- dplyr::if_else(is_inconclusive_star(wells), "Inconclusive result (Amp Status INCONCLUSIVE)",
+                              NA_character_)
   paste_hover_lines(
-    list(wells$sample_name, paste0("Well ", wells$well_position), wells$timepoint_label, cq_text, copies_text),
+    list(wells$sample_name, paste0("Well ", wells$well_position), wells$timepoint_label, cq_text, copies_text,
+         star_text),
     field_hover_lines(wells, field_columns)
   )
 }
@@ -316,7 +355,11 @@ build_timecourse_plot <- function(wells, summary, y_var, colour, facet, linetype
   # Wells to draw. A detected well with no usable quantity cannot be placed at all
   # (log10 view), so it is dropped; a non-detect sits at `nd_value`.
   wells_plot <- wells_timed |>
-    dplyr::mutate(y_plot = dplyr::if_else(!.data$detected, nd_value, well_value)) |>
+    dplyr::mutate(
+      y_plot = dplyr::if_else(!.data$detected, nd_value, well_value),
+      # Inconclusive wells are drawn as stars instead of dots (see is_inconclusive_star()).
+      is_star = is_inconclusive_star(wells_timed)
+    ) |>
     dplyr::filter(!is.na(.data$y_plot))
 
   # Replicate means. The line value is the mean of the detected wells, or `nd_value` when
@@ -385,7 +428,7 @@ build_timecourse_plot <- function(wells, summary, y_var, colour, facet, linetype
   p <- ggplot2::ggplot(mapping = base_mapping) +
     # individual wells: small, translucent, nudged sideways so replicates do not overlap
     ggplot2::geom_point(
-      data = wells_plot,
+      data = dplyr::filter(wells_plot, !.data$is_star),
       ggplot2::aes(x = .data$timepoint_x, y = .data$y_plot, colour = .data$colour_value),
       shape = 16, size = 1.8, alpha = 0.5,
       position = ggplot2::position_jitter(width = 0.12, height = 0, seed = 1)
@@ -413,6 +456,14 @@ build_timecourse_plot <- function(wells, summary, y_var, colour, facet, linetype
       ggplot2::aes(x = .data$timepoint_x, y = .data$mean_y, colour = .data$colour_value),
       shape = 2, size = 3, stroke = 1.1
     ) +
+    # star: an inconclusive well (counted as detected), at its own value, drawn last so it
+    # stays on top. Same jitter seed as the dots so it sits in the same column.
+    star_layer(
+      dplyr::filter(wells_plot, .data$is_star),
+      ggplot2::aes(x = .data$timepoint_x, y = .data$y_plot, colour = .data$colour_value),
+      size = 2.6, stroke = 0.9,
+      position = ggplot2::position_jitter(width = 0.12, height = 0, seed = 1)
+    ) +
     ggplot2::scale_x_continuous(name = "Timepoint", breaks = x_ticks$timepoint_x,
                                 labels = x_ticks$timepoint_label) +
     timecourse_y_scale(reverse = (y_var == "cq" && reverse_cq_axis), name = y_label) +
@@ -426,6 +477,8 @@ build_timecourse_plot <- function(wells, summary, y_var, colour, facet, linetype
   if (has_divider) {
     p <- p + ggplot2::geom_vline(xintercept = divider_x, linetype = "dashed", colour = "grey40")
   }
+  # Subtitle only when a star is on the plot.
+  p <- add_inconclusive_subtitle(p, any(wells_plot$is_star))
   # No colour / linetype column chosen -> a single level, so a legend would say nothing.
   if (is.null(colour))   p <- p + ggplot2::guides(colour = "none")
   if (is.null(linetype)) p <- p + ggplot2::guides(linetype = "none")
@@ -471,7 +524,9 @@ build_overview_plot <- function(wells, reverse_cq_axis, hover) {
         TRUE ~ .data$sample_type
       ),
       sample_type_plot = factor(.data$sample_type_plot, levels = sort(unique(.data$sample_type_plot))),
-      y_plot = dplyr::if_else(.data$detected & !is.na(.data$cq), .data$cq, nd)
+      y_plot = dplyr::if_else(.data$detected & !is.na(.data$cq), .data$cq, nd),
+      # Inconclusive wells are drawn as stars instead of dots (see is_inconclusive_star()).
+      is_star = is_inconclusive_star(dplyr::pick(dplyr::everything()))
     )
   if (hover) {
     # Wells columns the reader/classifier/parser do not create are the name fields.
@@ -481,7 +536,8 @@ build_overview_plot <- function(wells, reverse_cq_axis, hover) {
       text = paste_hover_lines(
         list(.data$sample_name, paste0("Well ", .data$well_position), paste0("Type ", .data$sample_type_plot),
              dplyr::if_else(.data$detected & !is.na(.data$cq), paste0("Cq ", format_hover_number(.data$cq)),
-                            "Cq ND")),
+                            "Cq ND"),
+             dplyr::if_else(.data$is_star, "Inconclusive result (Amp Status INCONCLUSIVE)", NA_character_)),
         field_hover_lines(plot_data, field_columns)
       )
     )
@@ -493,10 +549,15 @@ build_overview_plot <- function(wells, reverse_cq_axis, hover) {
     ggplot2::aes(x = .data$sample_type_plot, y = .data$y_plot, colour = .data$sample_type_plot)
   }
 
-  ggplot2::ggplot(plot_data, base_mapping) +
+  p <- ggplot2::ggplot(plot_data, base_mapping) +
     nd_band_layer(nd) +
-    ggplot2::geom_point(position = ggplot2::position_jitter(width = 0.2, height = 0, seed = 1),
+    ggplot2::geom_point(data = dplyr::filter(plot_data, !.data$is_star),
+                        position = ggplot2::position_jitter(width = 0.2, height = 0, seed = 1),
                         alpha = 0.7, size = 2) +
+    # star: an inconclusive well (counted as detected), drawn on top of the dots
+    star_layer(dplyr::filter(plot_data, .data$is_star),
+               position = ggplot2::position_jitter(width = 0.2, height = 0, seed = 1),
+               size = 2.6, stroke = 0.9) +
     ggplot2::facet_wrap(ggplot2::vars(.data$target)) +
     nd_y_scale(plot_data$cq[plot_data$detected], nd, reverse = reverse_cq_axis, name = "Cq") +
     dark2_colour_scale(nlevels(plot_data$sample_type_plot), name = NULL) +
@@ -504,6 +565,7 @@ build_overview_plot <- function(wells, reverse_cq_axis, hover) {
     ggplot2::labs(x = "Sample type") +
     ggplot2::theme_classic() +
     ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1))
+  add_inconclusive_subtitle(p, any(plot_data$is_star))
 }
 
 #' Plot the standard curve
@@ -543,7 +605,11 @@ plot_standard_curve <- function(wells, curve_status) {
     dplyr::filter(.data$task %in% "STANDARD", .data$detected, !is.na(.data$cq),
                   !is.na(.data$quantity), .data$quantity > 0,
                   .data$target %in% usable_targets) |>
-    dplyr::mutate(log10_quantity = log10(.data$quantity)) |>
+    dplyr::mutate(
+      log10_quantity = log10(.data$quantity),
+      # Inconclusive standards are drawn as stars instead of dots (see is_inconclusive_star()).
+      is_star = is_inconclusive_star(dplyr::pick(dplyr::everything()))
+    ) |>
     dplyr::left_join(dplyr::select(panel_labels, "target", "facet_label"), by = "target") |>
     dplyr::mutate(facet_label = dplyr::coalesce(.data$facet_label, .data$target))
 
@@ -571,9 +637,13 @@ plot_standard_curve <- function(wells, curve_status) {
     ggplot2::geom_abline(data = fit_lines,
                          ggplot2::aes(slope = .data$slope, intercept = .data$intercept),
                          colour = "grey40") +
-    ggplot2::geom_point(data = standards,
+    ggplot2::geom_point(data = dplyr::filter(standards, !.data$is_star),
                         ggplot2::aes(x = .data$log10_quantity, y = .data$cq),
                         colour = RColorBrewer::brewer.pal(3, "Dark2")[[1]], size = 2.5) +
+    # star: an inconclusive standard (counted as detected, so it is on the plot)
+    star_layer(dplyr::filter(standards, .data$is_star),
+               ggplot2::aes(x = .data$log10_quantity, y = .data$cq),
+               colour = RColorBrewer::brewer.pal(3, "Dark2")[[1]], size = 3, stroke = 0.9) +
     ggplot2::geom_text(data = unavailable,
                        ggplot2::aes(x = .data$x_text, y = .data$y_text, label = .data$reason),
                        size = 3.5, colour = "grey30", lineheight = 0.95) +
@@ -590,5 +660,5 @@ plot_standard_curve <- function(wells, curve_status) {
                             axis.ticks = ggplot2::element_blank(),
                             axis.line = ggplot2::element_blank())
   }
-  p
+  add_inconclusive_subtitle(p, any(standards$is_star), note = inconclusive_note_curve)
 }

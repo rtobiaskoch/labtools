@@ -4,18 +4,26 @@
 \alias{read_quantstudio_results}
 \title{Read a QuantStudio results export into the common schema}
 \usage{
-read_quantstudio_results(path, require_amp = TRUE)
+read_quantstudio_results(path, require_amp = TRUE, count_inconclusive = TRUE)
 }
 \arguments{
 \item{path}{Path to a classic results workbook or a D&A "Standard Curve Result" .xls.}
 
 \item{require_amp}{If TRUE (default) a well is `detected` only when it has a numeric
-Cq AND the instrument's Amp Status is "AMP". If FALSE, any numeric Cq counts.}
+Cq AND the instrument's Amp Status is "AMP" (or "INCONCLUSIVE", see
+`count_inconclusive`). If FALSE, any numeric Cq counts.}
+
+\item{count_inconclusive}{If TRUE (default) a well whose Amp Status is "INCONCLUSIVE" and
+that has a numeric Cq counts as `detected`, as if it were "AMP". The figures draw such
+wells as stars so they stay visible. If FALSE they are not detected, like "NO_AMP".
+Only used when `require_amp` is TRUE.}
 }
 \value{
 A tibble with columns well_position, target, task, reporter, cq_raw, cq,
-  quantity, slope, intercept, r2, efficiency, amp_status, format, omit, detected.
-  Columns absent from the export (e.g. slope in a D&A Results file) are NA_real_.
+  quantity, slope, intercept, r2, efficiency, amp_status, format, omit, detected,
+  inconclusive (a numeric Cq with Amp Status "INCONCLUSIVE", whether or not it counts
+  as detected). Columns absent from the export (e.g. slope in a D&A Results file) are
+  NA_real_.
 }
 \description{
 Read a QuantStudio results export into the common schema

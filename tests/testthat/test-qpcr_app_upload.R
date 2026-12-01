@@ -214,3 +214,20 @@ test_that("the curve card gives slope and R² to 4 decimals", {
   r1_card <- as.character(make_curve_card(assess_standard_curve(prepared_wells("r1"))))
   expect_match(r1_card, "slope -3.2275", fixed = TRUE)
 })
+
+# ---- the Upload sidebar must never start hidden ----
+# bslib decides a sidebar's starting state once, at page load, from the window width. In a
+# narrow or not-yet-laid-out frame (as on a hosted page) the default hides it, and the file
+# inputs are inside it. `open = "always"` removes that decision: the sidebar cannot collapse.
+
+test_that("the Upload sidebar is always open, on desktop and mobile, and cannot be collapsed", {
+  html <- as.character(mod_upload_ui("upload"))
+  expect_match(html, 'data-open-desktop="always"', fixed = TRUE)
+  expect_match(html, 'data-open-mobile="always"', fixed = TRUE)
+  # The toggle button stays in the markup but bslib hides it when the sidebar is not collapsible.
+  expect_match(html, 'data-collapsible-desktop="false"', fixed = TRUE)
+  expect_match(html, 'data-collapsible-mobile="false"', fixed = TRUE)
+  # The inputs the user needs are in that sidebar.
+  expect_match(html, 'id="upload-results"', fixed = TRUE)
+  expect_match(html, 'id="upload-platemap"', fixed = TRUE)
+})

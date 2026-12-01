@@ -4,13 +4,20 @@
 \alias{mod_upload_server}
 \title{Upload tab: server logic}
 \usage{
-mod_upload_server(id, default_require_amp = TRUE)
+mod_upload_server(
+  id,
+  default_require_amp = TRUE,
+  default_count_inconclusive = TRUE
+)
 }
 \arguments{
 \item{id}{Module id.}
 
 \item{default_require_amp}{Used for the reader's `require_amp` when an uploaded run.yaml
 does not set `detection$require_amp` (the app passes the value from the defaults file).}
+
+\item{default_count_inconclusive}{The same for `detection$count_inconclusive`: whether a
+well with Amp Status INCONCLUSIVE and a Cq counts as detected.}
 }
 \value{
 A named list of reactives: `results` (tibble), `platemap` (tibble), `wells`

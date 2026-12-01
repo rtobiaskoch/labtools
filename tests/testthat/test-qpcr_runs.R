@@ -77,7 +77,8 @@ test_that("a failing plate does not stop the other plates", {
   tl <- quantstudio_targets(local_run_config_dir(c("a" = "out/a", "b" = "out/b")))
   nm <- target_names(tl)
   per_run <- tl[grepl("_(a|b)$", nm)]
-  expect_length(per_run, 2 * 22)
+  # 23 targets per plate (22 + `count_inconclusive`, the reader's detection setting).
+  expect_length(per_run, 2 * 23)
   expect_true(all(vapply(per_run, function(t) t$settings$error, character(1)) == "continue"))
 })
 

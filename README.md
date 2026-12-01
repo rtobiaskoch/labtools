@@ -99,7 +99,7 @@ The six tabs, left to right:
 |---|---|
 | `blank_well_has_data` | The platemap well is empty but the instrument measured a Cq. |
 | `standard_conflict` / `ntc_conflict` | QuantStudio used the well as a standard / no-template control but the platemap names it as something else. |
-| `cq_without_amp` | There is a Cq but QuantStudio's Amp Status is not AMP (e.g. `NO_AMP`). Counted as not detected, unless `detection.require_amp` is `false` (it is still flagged then). |
+| `cq_without_amp` | There is a Cq but QuantStudio's Amp Status is not AMP (e.g. `NO_AMP`, `INCONCLUSIVE`). Counted as not detected, unless `detection.require_amp` is `false`, or the status is `INCONCLUSIVE` and `detection.count_inconclusive` is `true` (the default); it is flagged either way, and the detail says when it is counted. |
 | `neg_control_with_cq` | A negative control has a Cq: possible contamination. |
 | `pos_control_not_detected` | A positive control did not amplify: the run may have failed. |
 | `unclassified` | A named well that no sample-type rule matched. |
@@ -130,6 +130,15 @@ as they were named when uploaded in the app.
 
 - **Detected** means a numeric Cq **and** Amp Status `AMP`. A well with a Cq but `NO_AMP` is treated as not
   detected and flagged.
+- **Inconclusive wells count as detected, and are drawn as stars.** A well with a numeric Cq and Amp Status
+  `INCONCLUSIVE` is counted as detected (`detection: {count_inconclusive: true}`, the default), so it enters the
+  replicate means, copy numbers and standard counts like an `AMP` well. This is a choice, not a QuantStudio
+  verdict: QuantStudio does not consider the call reliable. To keep the star but leave the well out of the numbers,
+  set `count_inconclusive: false` (it is then treated like `NO_AMP`, as before). Each figure draws these wells as
+  a star at their own value with a subtitle saying so, the hover text says "Inconclusive result", they have
+  `inconclusive = TRUE` in `wells.csv`, and QC still flags them (`cq_without_amp`, "It is counted as detected").
+  Because this changes which wells count, a plate with inconclusive wells gives different numbers than it did
+  before this setting existed: set `count_inconclusive: false` in its params file to reproduce the old numbers.
 - **Non-detects never enter an averaged value.** Substituting a made-up Cq for undetected wells biases means
   and tests, so the replicate means use detected wells only (McCall et al. 2014).
   On the time course, non-detects are **drawn** at Cq 40 (`figures: nd_cq`) so that lines
