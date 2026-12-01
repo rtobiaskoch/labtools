@@ -16,7 +16,10 @@ pkgload::load_all(".", quiet = TRUE, helpers = FALSE)
 # `imports = "labtools"`: track every function in the labtools namespace as if it were
 # defined here, so editing a function in R/ still invalidates the targets that use it
 # (sourced functions were tracked automatically; package functions are not by default).
-tar_option_set(packages = c("tidyverse", "yaml", "readxl"), imports = "labtools")
+tar_option_set(
+  packages = c("tidyverse", "yaml", "readxl"),
+  imports = "labtools"
+)
 
 # Source module targets
 source("modules/quantstudio/_targets.R")
