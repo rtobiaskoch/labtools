@@ -25,7 +25,7 @@ A reactive `list(plots = , figures = )`: `plots` is the named list from
   (with `y_var` as actually used).
 }
 \description{
-Draws the interactive timecourse and overview and the static standard curve, from the
+Draws the interactive timecourse and overview and the static standard curve and plate heatmap, from the
 options chosen on the tab. Returns the static plots and the chosen figure settings for
 the Download tab. If copies (`log10_quantity`) are asked for but a plotted target has no
 usable standard curve, the plots use Cq and a notification says why.

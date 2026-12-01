@@ -153,7 +153,7 @@ test_that("export_run_bundle zips figures, tables, config, log and session info"
                                  list(run_name = "r1"), zip_path), zip_path)
   expect_setequal(
     zip::zip_list(zip_path)$filename,
-    c(paste0(rep(c("timecourse", "overview", "standard_curve"), each = 2), c(".png", ".pdf")),
+    c(paste0(rep(c("timecourse", "overview", "standard_curve", "platemap_heatmap"), each = 2), c(".png", ".pdf")),
       "timecourse.html", "overview.html", "wells.csv", "replicate_summary.csv", "qc.csv", "params_wnv_iso_r1.yaml",
       "run_log.yaml", "sessionInfo.txt")
   )

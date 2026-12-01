@@ -139,9 +139,15 @@ save_qpcr_outputs <- function(plots, tables, out_dir, figures, analysis = NULL, 
   save_one_plot <- function(plot, name) {
     png_path <- file.path(out_dir, paste0(name, ".png"))
     pdf_path <- file.path(out_dir, paste0(name, ".pdf"))
-    ggplot2::ggsave(png_path, plot, width = figures$width, height = figures$height,
+    # The plate heatmap has 12 columns of text and needs more room than the other figures.
+    size <- if (identical(name, "platemap_heatmap")) {
+      plate_heatmap_size(plot, figures)
+    } else {
+      c(width = figures$width, height = figures$height)
+    }
+    ggplot2::ggsave(png_path, plot, width = size[["width"]], height = size[["height"]],
                     dpi = figures$dpi)
-    ggplot2::ggsave(pdf_path, plot, width = figures$width, height = figures$height)
+    ggplot2::ggsave(pdf_path, plot, width = size[["width"]], height = size[["height"]])
     c(png_path, pdf_path)
   }
 

@@ -151,13 +151,15 @@ qpcr_run_targets <- function(run_id, config_path) {
     step_target("plot_timecourse", bquote(.(ref("plots"))$timecourse)),
     step_target("plot_overview", bquote(.(ref("plots"))$overview)),
     step_target("plot_stdcurve", bquote(.(ref("plots"))$standard_curve)),
+    step_target("plot_platemap", bquote(.(ref("plots"))$platemap_heatmap)),
 
     # ---- outputs (png + pdf per figure, csv per table, interactive html) and the run log ----
     step_target("outputs", bquote(
       save_qpcr_outputs(
         plots = list(timecourse = .(ref("plot_timecourse")),
                      overview = .(ref("plot_overview")),
-                     standard_curve = .(ref("plot_stdcurve"))),
+                     standard_curve = .(ref("plot_stdcurve")),
+                     platemap_heatmap = .(ref("plot_platemap"))),
         # Blank wells (no sample name) are left out of the files, as in the app's download.
         tables = output_tables(.(ref("wells_gated")), .(ref("summary")), .(ref("qc"))),
         out_dir = .(ref("config"))$output_dir,

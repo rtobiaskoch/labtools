@@ -502,6 +502,8 @@ make_qpcr_plots <- function(analysis, qpcr) {
     timecourse = timecourse,
     overview = plot_sample_overview(wells, reverse_cq_axis = figures$reverse_cq_axis,
                                     control_colours = figures_control_colours(figures)),
-    standard_curve = plot_standard_curve(wells, analysis$curve_status)
+    standard_curve = plot_standard_curve(wells, analysis$curve_status),
+    # The whole plate, every well coloured by its Cq (saved wider: see plate_heatmap_size()).
+    platemap_heatmap = plot_plate_heatmap(wells)
   )
 }

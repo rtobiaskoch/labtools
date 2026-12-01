@@ -61,7 +61,7 @@ test_that("figures module returns the three static plots and the chosen figure s
     qpcr_settings = shiny::reactive(test_qpcr_settings("r2"))
   ), {
     result <- session$returned()
-    expect_named(result$plots, c("timecourse", "overview", "standard_curve"))
+    expect_named(result$plots, c("timecourse", "overview", "standard_curve", "platemap_heatmap"))
     expect_true(all(purrr::map_lgl(result$plots, ggplot2::is_ggplot)))
     # Defaults come from the settings: colour by sample, one panel per target, Cq.
     expect_equal(result$figures[c("y_var", "colour", "facet")],
@@ -174,7 +174,7 @@ test_that("the module UI has the controls and plot outputs the tab needs", {
   html <- as.character(mod_figures_ui("figures"))
   for (id in c("figures-y_var_ui", "figures-colour", "figures-facet", "figures-linetype",
                "figures-targets", "figures-samples", "figures-timecourse", "figures-overview",
-               "figures-standard_curve")) {
+               "figures-standard_curve", "figures-platemap_heatmap")) {
     expect_match(html, id, fixed = TRUE)
   }
   expect_match(html, "plotly", ignore.case = TRUE)

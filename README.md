@@ -96,7 +96,7 @@ The six tabs, left to right:
 4. **Name fields**: how the timepoint (`_d2`) and any extra fields (such as `_p1` plate) are read from names,
    with a preview.
 5. **Figures**: samples over time (hover for sample name, well, timepoint, plate and Cq), every well by sample
-   type, and the standard curve. Choose the y axis, colour, panels, line type, targets and samples.
+   type, the standard curve, and a plate heatmap. Choose the y axis, colour, panels, line type, targets and samples.
 6. **Download**: a zip of everything, so a figure can always be reproduced.
 
 **QC flags.** Each flag is one well (and target):
@@ -122,7 +122,15 @@ blank for standards (the amount loaded is nominal, not a measurement); `wells.cs
 `replicate_summary.csv` have a `copies_available` column per target. `wells.csv` keeps QuantStudio's raw
 `quantity`, so read it together with `copies_available`.
 
-**What is in the download zip.** The figures as `.png` and `.pdf` (`timecourse`, `overview`, `standard_curve`),
+**The plate heatmap** shows the plate as an 8 x 12 grid (row A at the top), one panel per target. Each tile has the
+sample name and the Cq, and its colour is the Cq: **low Cq warm (red), high Cq cool (blue/purple)**, on one scale
+for all panels. A gray tile marked `ND` was not detected; an empty tile is a well with no sample name and no Cq (a
+blank well that does have a Cq still shows it). An inconclusive well shows `*` after its Cq, with a note in the
+subtitle. It follows the ticked targets (the sample tick boxes do not apply, so the plate stays complete) and is
+saved wider than the other figures.
+
+**What is in the download zip.** The figures as `.png` and `.pdf` (`timecourse`, `overview`, `standard_curve`,
+`platemap_heatmap`),
 the interactive `timecourse.html` and `overview.html` (open in any browser; no internet needed), the tables
 `wells.csv`, `replicate_summary.csv` and `qc.csv`, `params_<analysis name>.yaml` (every setting you chose),
 `run_log.yaml` and `sessionInfo.txt` (when it was made, with which package versions).

@@ -141,13 +141,21 @@ mod_figures_ui <- function(id) {
     static_card(
       "Standard curve",
       shiny::plotOutput(ns("standard_curve"), height = "450px", fill = FALSE)
+    ),
+    static_card(
+      "Plate heatmap",
+      shiny::helpText("Every well of the plate, coloured by Cq (low Cq warm, high Cq cool). ",
+                      "It follows the ticked targets; the sample tick boxes do not apply, so the ",
+                      "plate stays complete."),
+      # height "auto": the server sets it from the number of targets (one panel each).
+      shiny::plotOutput(ns("platemap_heatmap"), height = "auto", fill = FALSE)
     )
   )
 }
 
 #' Figures tab: server logic
 #'
-#' Draws the interactive timecourse and overview and the static standard curve, from the
+#' Draws the interactive timecourse and overview and the static standard curve and plate heatmap, from the
 #' options chosen on the tab. Returns the static plots and the chosen figure settings for
 #' the Download tab. If copies (`log10_quantity`) are asked for but a plotted target has no
 #' usable standard curve, the plots use Cq and a notification says why.
@@ -324,6 +332,18 @@ mod_figures_server <- function(id, analysis, qpcr_settings, initial = NULL) {
     })
 
     output$standard_curve <- shiny::renderPlot(plots()$standard_curve)
+
+    # The plate heatmap: every well of the ticked targets (it is a map of the plate, so the
+    # sample tick boxes are not applied: unticking a sample would punch holes in the plate).
+    heatmap_wells <- shiny::reactive({
+      shiny::validate(shiny::need(length(input$targets) > 0, "Tick at least one target."))
+      dplyr::filter(analysis()$wells, .data$target %in% input$targets)
+    })
+    output$platemap_heatmap <- shiny::renderPlot(
+      plot_plate_heatmap(heatmap_wells()),
+      # One panel per ticked target, each about 340 px tall.
+      height = function() 340 * max(1, length(input$targets))
+    )
 
     shiny::reactive(list(plots = plots(), figures = figures()))
   })
