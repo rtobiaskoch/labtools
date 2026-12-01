@@ -6,12 +6,14 @@
 
 ## Quickstart
 
-Packages: renv is not set up for this project yet (there is no `renv.lock`), so there is
-nothing to restore. Install the packages listed under `Imports` (and, for the tests,
-`Suggests`) in `DESCRIPTION` by hand. Do not run `renv::init()` to "restore": it
-initialises a new renv project, it does not restore one.
+Packages are managed with `{renv}`: `renv.lock` records the R version and package versions.
+Run `renv::restore()` once after cloning. After installing or updating a package, record it with
+`renv::snapshot()` and commit `renv.lock`.
 
 ```r
+# 0. First time only: install the locked package versions
+renv::restore()
+
 # 1. Load project functions
 devtools::load_all(".")
 
@@ -28,7 +30,8 @@ targets::tar_visnetwork()
 ## qPCR plots for lab members (no coding)
 
 The app turns a QuantStudio run plus a plate map into figures, a QC list and a record of the settings
-used. Everything stays on your computer.
+used. When you run it on your own computer, your files stay there. In a hosted copy (see "Deploy to
+Posit Connect Cloud"), the files you upload are sent to and processed on Posit's servers.
 
 ### 1. Export the right file from QuantStudio
 
@@ -148,6 +151,26 @@ as they were named when uploaded in the app.
   <https://doi.org/10.1093/bioinformatics/btu239>
 - Bustin SA et al. (2009). The MIQE guidelines: minimum information for publication of quantitative real-time PCR
   experiments. *Clin Chem* 55(4):611-622. <https://doi.org/10.1373/clinchem.2008.112797>
+
+## Deploy to Posit Connect Cloud
+
+In Connect Cloud choose **Publish**, then **Shiny**, and set:
+
+| Field | Value |
+|---|---|
+| Repository | this repository (free accounts need it to be public) |
+| Branch | `main` |
+| Primary file | `app.R` |
+
+The deployment relies on:
+
+- `app.R`: loads the package from source and returns the app.
+- `renv.lock`: the packages the server installs. Run `renv::snapshot()` and commit it when they change.
+  Do not also add a `manifest.json`: Connect Cloud would use it and ignore `renv.lock`.
+- `R/_disable_autoload.R`: stops Shiny sourcing `R/` a second time.
+- `modules/quantstudio/config/default.yaml`: the app's default settings.
+
+See Posit's [R dependencies guide](https://docs.posit.co/connect-cloud/how-to/r/dependencies.html).
 
 ## Running the pipeline (modules and plates)
 

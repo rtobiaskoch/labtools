@@ -1,3 +1,5 @@
+^renv$
+^renv\.lock$
 ^modules$
 ^data$
 ^_targets\.R$
