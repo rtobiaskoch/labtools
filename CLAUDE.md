@@ -17,6 +17,8 @@
   export (the plain "Results" export has no copies). Platemap: 8x12 CSV, rows A-H, columns 1-12
 - Sample names follow `CSU4964_d2` (day 2), `CSU4964_S` (stock, plotted before day 0), optional `_p1` plate
 - Small test copies of real exports are in `tests/testthat/fixtures/qpcr/`
+- The app's "Use example data" dataset is synthetic (no real data): `inst/extdata/example_results.xlsx` +
+  `example_platemap.csv`, rebuilt by `Rscript data-raw/make_example_data.R`; tests pin it in `test-qpcr_example.R`
 
 ## Domain Context
 RT-qPCR on a QuantStudio 3 for two kinds of work. (1) West Nile virus (WNV) / St. Louis encephalitis virus

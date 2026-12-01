@@ -1,0 +1,9 @@
+,1,2,3,4,5,6,7,8,9,10,11,12
+A,std_1e7,std_1e7,std_1e7,std_1e6,std_1e6,std_1e6,std_1e5,std_1e5,std_1e5,std_1e4,std_1e4,std_1e4
+B,std_1e3,std_1e3,std_1e3,std_1e2,std_1e2,std_1e2,NC Water,NC Water,NC Water,PC,PC,PC
+C,CSUEX1_S,CSUEX1_S,CSUEX1_S,CSUEX1_d0,CSUEX1_d0,CSUEX1_d0,CSUEX1_d2,CSUEX1_d2,CSUEX1_d2,CSUEX1_d4,CSUEX1_d4,CSUEX1_d4
+D,CSUEX1_d6,CSUEX1_d6,CSUEX1_d6,CSUEX2_S,CSUEX2_S,CSUEX2_S,CSUEX2_d0,CSUEX2_d0,CSUEX2_d0,CSUEX2_d2,CSUEX2_d2,CSUEX2_d2
+E,CSUEX2_d4,CSUEX2_d4,CSUEX2_d4,CSUEX2_d6,CSUEX2_d6,CSUEX2_d6,,,,,,
+F,,,,,,,,,,,,
+G,,,,,,,,,,,,
+H,,,,,,,,,,,,

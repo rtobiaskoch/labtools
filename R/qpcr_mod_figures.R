@@ -312,13 +312,15 @@ mod_figures_server <- function(id, analysis, qpcr_settings, initial = NULL) {
       plot_timecourse_interactive(
         shown$wells, shown$summary, y_var = settings$y_var, colour = settings$colour,
         facet = settings$facet, linetype = settings$linetype,
-        reverse_cq_axis = settings$reverse_cq_axis, nd_cq = settings$nd_cq %||% 40
+        reverse_cq_axis = settings$reverse_cq_axis, nd_cq = settings$nd_cq %||% 40,
+        control_colours = figures_control_colours(settings)
       )
     })
 
     output$overview <- plotly::renderPlotly({
       need_selection()
-      plot_overview_interactive(shown_analysis()$wells, reverse_cq_axis = figures()$reverse_cq_axis)
+      plot_overview_interactive(shown_analysis()$wells, reverse_cq_axis = figures()$reverse_cq_axis,
+                                control_colours = figures_control_colours(figures()))
     })
 
     output$standard_curve <- shiny::renderPlot(plots()$standard_curve)

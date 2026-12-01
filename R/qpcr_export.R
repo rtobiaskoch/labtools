@@ -194,10 +194,11 @@ save_interactive_outputs <- function(analysis, qpcr, out_dir) {
     widgets$timecourse <- plot_timecourse_interactive(
       wells, analysis$summary, y_var = y_var, colour = figures$colour, facet = figures$facet,
       linetype = figures$linetype, reverse_cq_axis = figures$reverse_cq_axis,
-      nd_cq = figures$nd_cq %||% 40
+      nd_cq = figures$nd_cq %||% 40, control_colours = figures_control_colours(figures)
     )
   }
-  widgets$overview <- plot_overview_interactive(wells, reverse_cq_axis = figures$reverse_cq_axis)
+  widgets$overview <- plot_overview_interactive(wells, reverse_cq_axis = figures$reverse_cq_axis,
+                                                control_colours = figures_control_colours(figures))
 
   purrr::imap_chr(widgets, function(widget, name) {
     html_path <- file.path(out_dir, paste0(name, ".html"))
@@ -223,6 +224,39 @@ save_self_contained_widget <- function(widget, html_path) {
                  class = "qpcr_export_error")
   }
   html_path
+}
+
+#' The tables written to the output files
+#'
+#' `wells.csv`, `replicate_summary.csv` and `qc.csv` are written from these. Wells with a
+#' missing or empty sample name (blank platemap wells, including unnamed wells that
+#' QuantStudio ran as standards) are left out of `wells.csv`, and the replicate summary loses
+#' the row that groups them (`base_name` is `NA`). Only what is WRITTEN changes: the analysis
+#' (standard curve, copy numbers, means), the figures and the QC findings are made from every
+#' well. The QC table is kept whole, so a warning such as "blank in the platemap but has a Cq"
+#' still reaches the file. The app's download and the pipeline both use this function, so
+#' their files agree.
+#'
+#' @param wells Wells tibble from [analyse_qpcr_run()] (needs `sample_name`).
+#' @param summary Replicate summary from [summarise_replicates()] (needs `base_name`).
+#' @param qc QC tibble from [check_run_qc()].
+#' @return Named list `wells`, `replicate_summary`, `qc`: the tables to write, named like
+#'   their csv files. Nothing is modified.
+#' @export
+output_tables <- function(wells, summary, qc) {
+  if (!"sample_name" %in% names(wells)) {
+    rlang::abort("`wells` needs a `sample_name` column (the platemap join adds it).")
+  }
+  if (!"base_name" %in% names(summary)) {
+    rlang::abort("`summary` needs a `base_name` column.")
+  }
+  # NA, "" and whitespace-only all count as "no sample name".
+  has_name <- !(is.na(wells$sample_name) | trimws(wells$sample_name) == "")
+  list(
+    wells = wells[has_name, ],
+    replicate_summary = summary[!is.na(summary$base_name), ],
+    qc = qc
+  )
 }
 
 #' Export a run as a zip bundle
@@ -251,11 +285,7 @@ export_run_bundle <- function(analysis, plots, config, input_paths, qs_metadata,
   dir.create(staging_dir)
   on.exit(unlink(staging_dir, recursive = TRUE), add = TRUE)
 
-  tables <- list(
-    wells = analysis$wells,
-    replicate_summary = analysis$summary,
-    qc = analysis$qc
-  )
+  tables <- output_tables(analysis$wells, analysis$summary, analysis$qc)
   output_paths <- save_qpcr_outputs(plots, tables, staging_dir, config$qpcr$figures,
                                     analysis = analysis, qpcr = config$qpcr)
 

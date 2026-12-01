@@ -12,7 +12,8 @@ plot_timecourse_interactive(
   facet = "target",
   linetype = NULL,
   reverse_cq_axis = TRUE,
-  nd_cq = 40
+  nd_cq = 40,
+  control_colours = qpcr_default_control_colours
 )
 }
 \arguments{
@@ -37,6 +38,12 @@ the amount loaded, not a result).}
 timecourse has a Cq at or above it, non-detects are drawn at
 `max(nd_cq, ceiling(latest detected Cq) + 1)` instead, and the caption gives that value.
 Ignored for `"log10_quantity"`.}
+
+\item{control_colours}{Named character vector `c(pos_control = , neg_control = )`: the
+colours of lines whose wells are all positive / all negative controls (default a warm
+red and a light gray). Every other colour level takes the next Dark2 colour. The
+settings `figures: pos_control_colour` / `neg_control_colour` give this vector through
+[make_qpcr_plots()].}
 }
 \value{
 A plotly htmlwidget.

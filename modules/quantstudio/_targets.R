@@ -158,8 +158,8 @@ qpcr_run_targets <- function(run_id, config_path) {
         plots = list(timecourse = .(ref("plot_timecourse")),
                      overview = .(ref("plot_overview")),
                      standard_curve = .(ref("plot_stdcurve"))),
-        tables = list(wells = .(ref("wells_gated")), replicate_summary = .(ref("summary")),
-                      qc = .(ref("qc"))),
+        # Blank wells (no sample name) are left out of the files, as in the app's download.
+        tables = output_tables(.(ref("wells_gated")), .(ref("summary")), .(ref("qc"))),
         out_dir = .(ref("config"))$output_dir,
         figures = .(ref("config"))$qpcr$figures,
         # With these the timecourse.html and overview.html (plotly) are written too.

@@ -22,10 +22,11 @@
 #' @export
 plot_timecourse_interactive <- function(wells, summary, y_var = c("cq", "log10_quantity"),
                                         colour = NULL, facet = "target", linetype = NULL,
-                                        reverse_cq_axis = TRUE, nd_cq = 40) {
+                                        reverse_cq_axis = TRUE, nd_cq = 40,
+                                        control_colours = qpcr_default_control_colours) {
   p <- build_timecourse_plot(wells, summary, y_var = match.arg(y_var), colour = colour, facet = facet,
                              linetype = linetype, reverse_cq_axis = reverse_cq_axis, nd_cq = nd_cq,
-                             hover = TRUE)
+                             control_colours = control_colours, hover = TRUE)
   # tooltip = "text": show only the text column, not plotly's default x/y/colour lines.
   add_plotly_subtitle(plotly::ggplotly(p, tooltip = "text"), p)
 }
@@ -38,8 +39,10 @@ plot_timecourse_interactive <- function(wells, summary, y_var = c("cq", "log10_q
 #' @inheritParams plot_sample_overview
 #' @return A plotly htmlwidget.
 #' @export
-plot_overview_interactive <- function(wells, reverse_cq_axis = TRUE) {
-  p <- build_overview_plot(wells, reverse_cq_axis = reverse_cq_axis, hover = TRUE)
+plot_overview_interactive <- function(wells, reverse_cq_axis = TRUE,
+                                      control_colours = qpcr_default_control_colours) {
+  p <- build_overview_plot(wells, reverse_cq_axis = reverse_cq_axis, control_colours = control_colours,
+                           hover = TRUE)
   add_plotly_subtitle(plotly::ggplotly(p, tooltip = "text"), p)
 }
 

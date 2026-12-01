@@ -24,9 +24,12 @@ qpcr:
   # y_var: cq | log10_quantity (log10 copies only when every plotted target has a valid
   # standard curve). colour / linetype: a column name (base_name = one colour per sample,
   # or a name field with group: true) or ~ for none. nd_cq: the Cq at which non-detects are
-  # DRAWN on the timecourse (display only; the data keep NA).
+  # DRAWN on the timecourse (display only; the data keep NA). pos_control_colour /
+  # neg_control_colour: colours (hex or R colour name) of positive / negative controls in the
+  # overview and on the timecourse; every other sample takes the next Dark2 colour.
   figures: {y_var: cq, reverse_cq_axis: true, colour: base_name, linetype: ~, facet: target,
-            nd_cq: 40, width: 8, height: 6, dpi: 300}
+            nd_cq: 40, width: 8, height: 6, dpi: 300,
+            pos_control_colour: "#D7301F", neg_control_colour: "#BDBDBD"}
   # Used when the run config has no `rules:` (path relative to the project root, or to
   # the installed package's inst/ folder).
   rules_preset: "inst/presets/qpcr_rules_default.yaml"

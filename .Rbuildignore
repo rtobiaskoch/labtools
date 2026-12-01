@@ -16,3 +16,4 @@
 ^CLAUDE_CHANGES\.md$
 ^\.lintr$
 ^\.claude$
+^data-raw$

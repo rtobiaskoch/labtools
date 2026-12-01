@@ -141,9 +141,11 @@ expect_bundle_reproduced <- function(unzipped, results, platemap) {
     readr::write_csv(table, path)
     read_table(path)
   }
+  # The files hold output_tables() of the analysis (blank wells are left out), named like the csvs.
+  rerun_tables <- output_tables(rerun$wells, rerun$summary, rerun$qc)
   tables <- c(wells = "wells", summary = "replicate_summary", qc = "qc")
   purrr::iwalk(tables, function(file_stem, element) {
-    expect_equal(read_table(file.path(unzipped, paste0(file_stem, ".csv"))), as_csv(rerun[[element]]),
+    expect_equal(read_table(file.path(unzipped, paste0(file_stem, ".csv"))), as_csv(rerun_tables[[file_stem]]),
                  label = paste0("bundle ", file_stem, ".csv"), expected.label = "the pipeline re-run")
   })
 }

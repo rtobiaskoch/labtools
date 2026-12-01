@@ -82,16 +82,71 @@ nd_y_scale <- function(values, nd, reverse, name) {
   }
 }
 
-# Discrete colour scale from ColorBrewer "Dark2". Dark2 has only 8 colours; with more
-# levels (e.g. many sample names) the palette is interpolated rather than dropping points.
-# `n_levels` is the number of colour levels, `name` the legend title.
-dark2_colour_scale <- function(n_levels, name) {
-  if (n_levels <= 8) {
-    ggplot2::scale_colour_brewer(palette = "Dark2", name = name, drop = FALSE, na.value = "grey50")
-  } else {
-    palette <- grDevices::colorRampPalette(RColorBrewer::brewer.pal(8, "Dark2"))(n_levels)
-    ggplot2::scale_colour_manual(values = palette, name = name, drop = FALSE, na.value = "grey50")
+# ---- colours: Dark2 for samples, a fixed red / gray for controls ------------------------
+# Default colours of control samples (the settings `figures: pos_control_colour` and
+# `neg_control_colour` override them): positive controls a warm red, negative controls a
+# light gray. Hex codes, so they are the same in every figure and in the saved files.
+qpcr_default_control_colours <- c(pos_control = "#D7301F", neg_control = "#BDBDBD")
+
+# The two control colours for a figures settings list: the setting when given, else the
+# default. `figures` is the `figures` block of the qpcr settings (or NULL). Pure; returns a
+# character vector named pos_control / neg_control.
+figures_control_colours <- function(figures) {
+  c(pos_control = figures$pos_control_colour %||% qpcr_default_control_colours[["pos_control"]],
+    neg_control = figures$neg_control_colour %||% qpcr_default_control_colours[["neg_control"]])
+}
+
+# `n` colours from ColorBrewer "Dark2". Dark2 has only 8 colours; with more levels (e.g.
+# many sample names) the palette is interpolated rather than dropping points.
+dark2_palette <- function(n) {
+  if (n == 0) {
+    return(character(0))
   }
+  if (n <= 8) {
+    # brewer.pal() needs n >= 3; the first n colours are the same as scale_colour_brewer's.
+    RColorBrewer::brewer.pal(max(n, 3), "Dark2")[seq_len(n)]
+  } else {
+    grDevices::colorRampPalette(RColorBrewer::brewer.pal(8, "Dark2"))(n)
+  }
+}
+
+# The control role of each colour level: "pos_control" / "neg_control" when EVERY well of that
+# level has that role, else NA (a level that mixes controls and samples, e.g. colouring by
+# target, is not a control). `levels` are the colour levels, `values` the level of each well and
+# `roles` the role of each well (NULL when the table has no `role` column). Pure; returns a
+# character vector named by `levels`.
+level_roles <- function(levels, values, roles) {
+  values <- as.character(values)
+  vapply(stats::setNames(levels, levels), function(level) {
+    in_level <- roles[values %in% level]
+    if (length(in_level) > 0 && all(in_level %in% "pos_control")) {
+      "pos_control"
+    } else if (length(in_level) > 0 && all(in_level %in% "neg_control")) {
+      "neg_control"
+    } else {
+      NA_character_
+    }
+  }, character(1))
+}
+
+# One colour per level: a control level gets its control colour, the rest take the Dark2
+# palette in order (so controls no longer use up palette colours). `roles` is one entry per
+# level (see level_roles()); `control_colours` the named pair from figures_control_colours().
+# Pure; returns a character vector named by `levels`.
+control_colour_values <- function(levels, roles, control_colours) {
+  is_control <- !is.na(roles)
+  values <- character(length(levels))
+  values[is_control] <- unname(control_colours[roles[is_control]])
+  values[!is_control] <- dark2_palette(sum(!is_control))
+  stats::setNames(values, levels)
+}
+
+# Discrete colour scale for `levels` (see control_colour_values()); `name` is the legend title.
+control_colour_scale <- function(levels, roles, control_colours, name) {
+  ggplot2::scale_colour_manual(
+    values = control_colour_values(levels, roles, control_colours),
+    name = name, drop = FALSE, na.value = "grey50"
+  )
 }
 
 # Plain y scale for the timecourse (non-detects are drawn at real y values, so there is
@@ -289,15 +344,21 @@ nd_position <- function(values, reverse = TRUE) {
 #'   timecourse has a Cq at or above it, non-detects are drawn at
 #'   `max(nd_cq, ceiling(latest detected Cq) + 1)` instead, and the caption gives that value.
 #'   Ignored for `"log10_quantity"`.
+#' @param control_colours Named character vector `c(pos_control = , neg_control = )`: the
+#'   colours of lines whose wells are all positive / all negative controls (default a warm
+#'   red and a light gray). Every other colour level takes the next Dark2 colour. The
+#'   settings `figures: pos_control_colour` / `neg_control_colour` give this vector through
+#'   [make_qpcr_plots()].
 #' @return A ggplot object.
 #' @export
 #' @importFrom rlang .data %||%
 plot_timecourse <- function(wells, summary, y_var = c("cq", "log10_quantity"),
                             colour = NULL, facet = "target", linetype = NULL,
-                            reverse_cq_axis = TRUE, nd_cq = 40) {
+                            reverse_cq_axis = TRUE, nd_cq = 40,
+                            control_colours = qpcr_default_control_colours) {
   build_timecourse_plot(wells, summary, y_var = match.arg(y_var), colour = colour, facet = facet,
                         linetype = linetype, reverse_cq_axis = reverse_cq_axis, nd_cq = nd_cq,
-                        hover = FALSE)
+                        control_colours = control_colours, hover = FALSE)
 }
 
 # The timecourse builder behind plot_timecourse() and plot_timecourse_interactive().
@@ -306,7 +367,7 @@ plot_timecourse <- function(wells, summary, y_var = c("cq", "log10_quantity"),
 # is only for plotly, so it is mapped on the plot (not on individual layers: a layer-level
 # unknown aesthetic makes ggplot2 warn) and only in the interactive builder.
 build_timecourse_plot <- function(wells, summary, y_var, colour, facet, linetype,
-                                  reverse_cq_axis, nd_cq, hover) {
+                                  reverse_cq_axis, nd_cq, control_colours, hover) {
   assert_plot_columns(wells, c("task", "cq", "quantity", "detected", "timepoint_label",
                                "timepoint_day", "timepoint_x"), "wells")
   assert_plot_columns(summary, c("timepoint_label", "timepoint_x", "n_wells", "n_detected",
@@ -395,6 +456,14 @@ build_timecourse_plot <- function(wells, summary, y_var, colour, facet, linetype
     if (is.null(column)) "samples" else discrete_levels(c(wells_timed[[column]], summary_timed[[column]]))
   }
   colour_levels   <- levels_for(colour)
+  # Which colour levels are controls (every well of the level is a pos / neg control). With no
+  # colour column there is one level and nothing is a control.
+  colour_roles <- if (is.null(colour)) {
+    rep(NA_character_, length(colour_levels))
+  } else {
+    level_roles(colour_levels, wells_timed[[colour]],
+                if ("role" %in% names(wells_timed)) wells_timed$role else NULL)
+  }
   linetype_levels <- levels_for(linetype)
   wells_plot <- wells_plot |>
     add_discrete_column("colour_value", colour, "samples", colour_levels) |>
@@ -467,7 +536,7 @@ build_timecourse_plot <- function(wells, summary, y_var, colour, facet, linetype
     ggplot2::scale_x_continuous(name = "Timepoint", breaks = x_ticks$timepoint_x,
                                 labels = x_ticks$timepoint_label) +
     timecourse_y_scale(reverse = (y_var == "cq" && reverse_cq_axis), name = y_label) +
-    dark2_colour_scale(length(colour_levels), name = colour) +
+    control_colour_scale(colour_levels, colour_roles, control_colours, name = colour) +
     ggplot2::scale_linetype_discrete(name = linetype, drop = FALSE) +
     ggplot2::labs(caption = paste0("Hollow points: replicates disagree on detection\n",
                                    "Open triangles: no replicate detected\n",
@@ -498,17 +567,22 @@ build_timecourse_plot <- function(wells, summary, y_var, colour, facet, linetype
 #'
 #' @param wells Prepared wells tibble (see [check_run_qc()]).
 #' @param reverse_cq_axis Reverse the Cq axis so low Cq is higher.
+#' @param control_colours Named character vector `c(pos_control = , neg_control = )`: the
+#'   colours of the positive and negative control groups (default a warm red and a light
+#'   gray). The other groups take Dark2 colours in order.
 #' @return A ggplot object whose data has the display label in `sample_type_plot`.
 #' @export
 #' @importFrom rlang .data
-plot_sample_overview <- function(wells, reverse_cq_axis = TRUE) {
-  build_overview_plot(wells, reverse_cq_axis = reverse_cq_axis, hover = FALSE)
+plot_sample_overview <- function(wells, reverse_cq_axis = TRUE,
+                                 control_colours = qpcr_default_control_colours) {
+  build_overview_plot(wells, reverse_cq_axis = reverse_cq_axis, control_colours = control_colours,
+                      hover = FALSE)
 }
 
 # The overview builder behind plot_sample_overview() and plot_overview_interactive().
 # With `hover` TRUE the data gets a `text` column (tooltip), mapped for the whole plot
 # (see build_timecourse_plot() for why it is not mapped on a layer).
-build_overview_plot <- function(wells, reverse_cq_axis, hover) {
+build_overview_plot <- function(wells, reverse_cq_axis, control_colours, hover) {
   assert_plot_columns(wells, c("target", "task", "cq", "detected", "sample_name",
                                "sample_type", "role"), "wells")
 
@@ -560,7 +634,11 @@ build_overview_plot <- function(wells, reverse_cq_axis, hover) {
                size = 2.6, stroke = 0.9) +
     ggplot2::facet_wrap(ggplot2::vars(.data$target)) +
     nd_y_scale(plot_data$cq[plot_data$detected], nd, reverse = reverse_cq_axis, name = "Cq") +
-    dark2_colour_scale(nlevels(plot_data$sample_type_plot), name = NULL) +
+    control_colour_scale(
+      levels(plot_data$sample_type_plot),
+      level_roles(levels(plot_data$sample_type_plot), plot_data$sample_type_plot, plot_data$role),
+      control_colours, name = NULL
+    ) +
     ggplot2::guides(colour = "none") + # the x axis already names the sample type
     ggplot2::labs(x = "Sample type") +
     ggplot2::theme_classic() +

@@ -46,6 +46,12 @@ abort_config <- function(key, problem) {
   rlang::abort(paste0("`", key, "` ", problem), class = "qpcr_config_error")
 }
 
+# TRUE for a single colour R can draw: a hex code ("#D7301F") or a colour name ("red").
+is_colour <- function(x) {
+  is.character(x) && length(x) == 1 && !is.na(x) &&
+    tryCatch({ grDevices::col2rgb(x); TRUE }, error = function(e) FALSE)
+}
+
 #' Find the rules preset file
 #'
 #' Uses `path` as given when it exists relative to the working directory (the pipeline
@@ -307,6 +313,15 @@ validate_qpcr_config <- function(config, check_files = TRUE) {
   if (!is.null(nd_cq) && !(is.numeric(nd_cq) && length(nd_cq) == 1 && is.finite(nd_cq) && nd_cq > 0)) {
     abort_config("qpcr$figures$nd_cq", "must be a single positive, finite number (the Cq non-detects are drawn at).")
   }
+  # Colours of positive / negative controls (optional; defaults in qpcr_default_control_colours).
+  for (key in c("pos_control_colour", "neg_control_colour")) {
+    control_colour <- qpcr$figures[[key]]
+    if (!is.null(control_colour) && !is_colour(control_colour)) {
+      abort_config(paste0("qpcr$figures$", key), paste0(
+        "must be a single colour: a hex code such as \"#D7301F\" or an R colour name such as \"red\"."
+      ))
+    }
+  }
   # A field with `group: false` is not used for grouping, so it cannot drive an aesthetic.
   ungrouped_fields <- setdiff(field_names, grouping_field_names(fields))
   for (aesthetic in c("colour", "linetype", "facet")) {
@@ -477,14 +492,16 @@ make_qpcr_plots <- function(analysis, qpcr) {
   timecourse <- if (has_timepoints) {
     plot_timecourse(wells, analysis$summary, y_var = y_var,
                     colour = figures$colour, facet = figures$facet, linetype = figures$linetype,
-                    reverse_cq_axis = figures$reverse_cq_axis, nd_cq = requested_nd_cq)
+                    reverse_cq_axis = figures$reverse_cq_axis, nd_cq = requested_nd_cq,
+                    control_colours = figures_control_colours(figures))
   } else {
     plot_no_timepoints()
   }
 
   list(
     timecourse = timecourse,
-    overview = plot_sample_overview(wells, reverse_cq_axis = figures$reverse_cq_axis),
+    overview = plot_sample_overview(wells, reverse_cq_axis = figures$reverse_cq_axis,
+                                    control_colours = figures_control_colours(figures)),
     standard_curve = plot_standard_curve(wells, analysis$curve_status)
   )
 }

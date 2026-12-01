@@ -144,6 +144,12 @@ mod_upload_ui <- function(id) {
       # The default is decided once at page load from the window width and can start closed
       # in a narrow or not-yet-laid-out frame (e.g. a hosted page).
       open = "always",
+      # Fills the whole app from a small made-up plate (see qpcr_example_path()); the file
+      # inputs below cannot be filled from code, so the server treats this as another source.
+      shiny::actionButton(ns("use_example"), "Use example data", class = "btn-outline-primary w-100"),
+      shiny::helpText("A small made-up plate to try the app: standards, two samples over time, ",
+                      "a negative and a positive control. Or upload your own files below."),
+      shiny::hr(),
       shiny::fileInput(ns("results"), "1. QuantStudio results (.xls / .xlsx)",
                        accept = c(".xls", ".xlsx")),
       shiny::fileInput(ns("platemap"), "2. Platemap (.csv, 8 rows x 12 columns)",
@@ -194,9 +200,29 @@ mod_upload_server <- function(id, default_require_amp = TRUE, default_count_inco
       qpcr
     })
 
+    # ---- which files are in use: the example, or the user's uploads ----
+    # A file input cannot be filled from code, so the example is a second source with the same
+    # shape as a file input (`datapath` and `name`). Everything below reads these two reactives,
+    # never `input$results` / `input$platemap`, so the example takes exactly the upload path.
+    use_example <- shiny::reactiveVal(FALSE)
+    shiny::observeEvent(input$use_example, {
+      use_example(TRUE)
+      shiny::showNotification("Example data loaded.", type = "message", duration = 5)
+    })
+    # Uploading a file hands control back to the user's own files.
+    shiny::observeEvent(list(input$results, input$platemap), use_example(FALSE), ignoreInit = TRUE)
+
+    example_file <- function(name) list(datapath = qpcr_example_path(name), name = name)
+    results_file <- shiny::reactive(
+      if (use_example()) example_file("example_results.xlsx") else input$results
+    )
+    platemap_file <- shiny::reactive(
+      if (use_example()) example_file("example_platemap.csv") else input$platemap
+    )
+
     # ---- the QuantStudio export ----
     results <- shiny::reactive({
-      shiny::req(input$results)
+      shiny::req(results_file())
       # Settings from run.yaml win over the app default. An unreadable file (explained by the
       # app on the Upload tab) must not stop the results from loading, so its error is ignored here.
       uploaded_config <- tryCatch(loaded_config(), shiny.silent.error = function(e) NULL)
@@ -206,7 +232,7 @@ mod_upload_server <- function(id, default_require_amp = TRUE, default_count_inco
       # the user as a notification rather than losing it in the R console.
       withCallingHandlers(
         read_or_explain(function() {
-          read_quantstudio_results(input$results$datapath, require_amp, count_inconclusive)
+          read_quantstudio_results(results_file()$datapath, require_amp, count_inconclusive)
         }),
         message = function(m) {
           shiny::showNotification(trimws(conditionMessage(m)), type = "warning", duration = 15)
@@ -216,14 +242,14 @@ mod_upload_server <- function(id, default_require_amp = TRUE, default_count_inco
     })
 
     metadata <- shiny::reactive({
-      shiny::req(input$results)
-      read_or_explain(function() read_quantstudio_metadata(input$results$datapath))
+      shiny::req(results_file())
+      read_or_explain(function() read_quantstudio_metadata(results_file()$datapath))
     })
 
     # ---- the platemap and the join ----
     platemap <- shiny::reactive({
-      shiny::req(input$platemap)
-      read_or_explain(function() read_platemap(input$platemap$datapath))
+      shiny::req(platemap_file())
+      read_or_explain(function() read_platemap(platemap_file()$datapath))
     })
 
     wells <- shiny::reactive({
@@ -235,20 +261,20 @@ mod_upload_server <- function(id, default_require_amp = TRUE, default_count_inco
     })
 
     input_paths <- shiny::reactive({
-      shiny::req(input$results, input$platemap)
-      c(results = input$results$datapath, platemap = input$platemap$datapath)
+      shiny::req(results_file(), platemap_file())
+      c(results = results_file()$datapath, platemap = platemap_file()$datapath)
     })
 
     input_names <- shiny::reactive({
-      shiny::req(input$results, input$platemap)
-      c(results = input$results$name, platemap = input$platemap$name)
+      shiny::req(results_file(), platemap_file())
+      c(results = results_file()$name, platemap = platemap_file()$name)
     })
 
     # ---- what the user sees ----
     output$run_info <- shiny::renderUI({
       shiny::validate(shiny::need(
-        !is.null(input$results) && !is.null(input$platemap),
-        "Upload the QuantStudio results and the platemap to continue."
+        !is.null(results_file()) && !is.null(platemap_file()),
+        "Upload the QuantStudio results and the platemap to continue, or use the example data."
       ))
       info <- metadata()
       format <- results()$format[[1]]

@@ -4,12 +4,20 @@
 \alias{plot_sample_overview}
 \title{Plot Cq by sample type}
 \usage{
-plot_sample_overview(wells, reverse_cq_axis = TRUE)
+plot_sample_overview(
+  wells,
+  reverse_cq_axis = TRUE,
+  control_colours = qpcr_default_control_colours
+)
 }
 \arguments{
 \item{wells}{Prepared wells tibble (see [check_run_qc()]).}
 
 \item{reverse_cq_axis}{Reverse the Cq axis so low Cq is higher.}
+
+\item{control_colours}{Named character vector `c(pos_control = , neg_control = )`: the
+colours of the positive and negative control groups (default a warm red and a light
+gray). The other groups take Dark2 colours in order.}
 }
 \value{
 A ggplot object whose data has the display label in `sample_type_plot`.

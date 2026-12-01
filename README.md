@@ -80,6 +80,12 @@ run_qpcr_app()
 shiny::runApp(run_qpcr_app(), port = 8765)
 ```
 
+**Want to try it first?** On the Upload tab, click **Use example data**. It loads a small made-up plate
+(standards with a clean curve, two samples over time, a negative and a positive control, one inconclusive well
+and one missed replicate), so every tab has something to show. Uploading your own files replaces it. The files
+are `inst/extdata/example_results.xlsx` and `example_platemap.csv` (`qpcr_example_path()` gives their paths) and
+are rebuilt by `Rscript data-raw/make_example_data.R`; they contain no real lab data.
+
 The six tabs, left to right:
 
 1. **Upload**: choose the QuantStudio file and the platemap (optionally an earlier `params_<name>.yaml` to
@@ -120,6 +126,12 @@ blank for standards (the amount loaded is nominal, not a measurement); `wells.cs
 the interactive `timecourse.html` and `overview.html` (open in any browser; no internet needed), the tables
 `wells.csv`, `replicate_summary.csv` and `qc.csv`, `params_<analysis name>.yaml` (every setting you chose),
 `run_log.yaml` and `sessionInfo.txt` (when it was made, with which package versions).
+
+**Blank wells are left out of the tables.** Wells with no sample name in the platemap are not written to
+`wells.csv`, and `replicate_summary.csv` has no row for them. This includes unnamed wells that QuantStudio ran as
+standards: the standard curve and copy numbers are still computed from every well, but those wells are not
+listed in `wells.csv`. `qc.csv` is written whole, so a warning such as "blank in the platemap but has a Cq" is
+not hidden. The pipeline writes the same files (both use `output_tables()`).
 
 The zip's `params_<name>.yaml` can be used by the pipeline later: see "Add or remove a plate" (under
 "Running the pipeline") below. Before using
@@ -338,6 +350,12 @@ The qPCR settings live in `modules/quantstudio/config/`:
   "Running the pipeline" above). Sample-type rules come from `inst/presets/qpcr_rules_default.yaml`
   unless the params file lists its own `rules:` (used as a whole, never merged with the preset)
   or names another `rules_preset:`.
+
+Control colours: positive controls are drawn in a warm red (`#D7301F`) and negative controls in a light
+gray (`#BDBDBD`), in the overview and on the timecourse (a timecourse line only takes the control colour
+when every well of that line is a control, so colouring by `target` does not recolour anything). Change them
+with `figures: {pos_control_colour: "#D7301F", neg_control_colour: "#BDBDBD"}` in `default.yaml` or a
+params file (a hex code or an R colour name). Every other sample takes the next Dark2 colour.
 
 Merging works key by key, so a params file can add or change a reference label
 (`timepoint: {reference_labels: {"_V": "V"}}` keeps the default `"_S": "S"` and adds `"_V"`),
