@@ -1,0 +1,12 @@
+# params_surv-w26.yaml -- Mosquito-pool surveillance plate, 2026 week 26, plate 1
+# (classic export, duplex; no timepoints in the names, so the timecourse is a placeholder).
+# Built by targets::tar_make() (targets ending in _surv_w26). This plate alone:
+#   targets::tar_make(names = tidyselect::ends_with("_surv_w26"))
+# Merged over default.yaml; no `rules:` key, so the rules come from `rules_preset`.
+
+analysis_name: "ss-y2026-w26-p1"
+input_path: "data/raw/"                      # required by validate_config()
+output_dir: "output/quantstudio/ss-y2026-w26-p1/"
+qpcr:
+  results_file: "data/raw/ss-y2026-w26-p1_results.xls"
+  platemap_file: "data/raw/platemap.csv"

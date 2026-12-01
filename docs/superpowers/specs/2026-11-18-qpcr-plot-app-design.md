@@ -203,3 +203,27 @@ threshold; the standards database tracked across weeks; a plate heatmap; editing
 
 Save this as `docs/superpowers/specs/2026-11-18-qpcr-plot-app-design.md`, then write a task-by-task implementation plan
 (test-first, starting with the readers and QC, because everything else depends on them).
+
+## Change log
+
+### 2026-11-18 — user feedback during implementation
+- `_p<n>` in isolate names is the **plate**, not a passage, and must not split samples. Name fields gain
+  `group: true|false` (default `true`). A `group: false` field is parsed and removed from `base_name`, kept as a
+  wells column (shown on hover), but never used for replicate grouping, line grouping or plot aesthetics.
+  R2 config: `{name: plate, mode: simple, pattern: "_p", type: number, group: false}`.
+- The samples-over-time plot is **coloured by sample** (`base_name`) by default (`figures.colour: base_name`).
+- The stock `S` point is **linked to its sample**: it sits on the same coloured line as that sample's days.
+- **Interactive output:** `timecourse.html` and `overview.html` (plotly, self-contained) are written by the
+  pipeline and included in the app bundle; hovering shows the sample name (CSU id), well, timepoint, plate and
+  Cq/copies. The app's on-screen plots use the same plotly builders.
+- **Non-detects on the time-course are plotted at Cq 40** (`figures.nd_cq`, default 40) so sample lines don't
+  break; the ND band is removed from the time-course only (the overview keeps it). This is **display only**:
+  `wells$cq` stays NA for non-detects, and `mean_cq`/CSVs/summaries are unchanged (no substituted value enters any
+  statistic — McCall et al. 2014). The plotted line value is the mean of detected wells, or `nd_cq` when none
+  detected; a caption states "Not detected: plotted at Cq 40". In the log10-copies view, ND sits at the axis floor.
+- **One branch of targets per config (replaces the single `run.yaml`).** The pipeline discovers every
+  `modules/quantstudio/config/params_<runid>.yaml` and builds that run's targets with names suffixed by a sanitised
+  run id (`params_iso-r1.yaml` → `_iso_r1`). `tar_make()` runs all plates; `tar_make(names = ends_with("_iso_r1"))`
+  runs one; a new plate is a new params file. Each plate keeps its own cache, and editing one config re-runs only
+  that plate. `run.yaml` is no longer read. Two configs with the same `output_dir`, or two files that sanitise to
+  the same run id, are an error. The app's bundle writes `params_<analysis_name>.yaml` instead of `run.yaml`.

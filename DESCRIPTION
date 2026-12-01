@@ -10,8 +10,36 @@ Depends:
 Imports:
     targets,
     yaml,
-    tidyverse
+    tidyverse,
+    readxl,
+    dplyr (>= 1.1.0),
+    tidyr,
+    stringr,
+    purrr,
+    readr,
+    tibble,
+    ggplot2,
+    rlang,
+    digest,
+    zip,
+    viridisLite,
+    RColorBrewer,
+    shiny,
+    bslib,
+    DT,
+    plotly,
+    htmlwidgets,
+    htmltools,
+    grDevices,
+    stats,
+    tools,
+    utils
 Suggests:
-    testthat (>= 3.0.0)
+    pkgload,
+    rmarkdown,
+    testthat (>= 3.1.5),
+    withr,
+    writexl
 Config/testthat/edition: 3
 Encoding: UTF-8
+RoxygenNote: 7.3.3
