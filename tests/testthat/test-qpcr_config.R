@@ -207,7 +207,7 @@ test_that("analyse + plot end-to-end on all three runs", {
     qp <- test_qpcr_settings(run)           # helper: fixture paths + preset/rules + timepoint/fields
     a <- analyse_qpcr_run(qp$results_file, qp$platemap_file, qp)
     expect_named(a, c("wells", "qc", "curve_status", "summary"))
-    expect_named(make_qpcr_plots(a, qp), c("timecourse", "overview", "standard_curve"))
+    expect_named(make_qpcr_plots(a, qp), c("timecourse", "overview", "standard_curve", "platemap_heatmap"))
   }
 })
 
@@ -319,4 +319,96 @@ test_that("a params file with `detection: ~` fails the pipeline's checks with a 
              file.path(d, "params_x.yaml"))
   cfg <- load_config(file.path(d, "params_x.yaml"), file.path(d, "default.yaml"))
   expect_error(validate_qpcr_config(cfg), "require_amp", class = "qpcr_config_error")
+})
+
+# ---- the packaged qPCR defaults (inst/config/qpcr_default.yaml) and the run-config layering ----
+
+test_that("the packaged qPCR defaults file is found and holds the documented values", {
+  # qpcr_defaults_path() uses system.file(), which pkgload shims under load_all().
+  path <- qpcr_defaults_path()
+  expect_true(file.exists(path))
+  expect_equal(basename(path), "qpcr_default.yaml")
+  qpcr <- yaml::read_yaml(path)$qpcr
+  # Pin every default: a changed value here changes every plate and the app's starting point.
+  expect_true(qpcr$ignore_case)
+  expect_equal(qpcr$timepoint, list(mode = "simple", pattern = "_d", reference_labels = list("_S" = "S")))
+  expect_true(qpcr$detection$require_amp)
+  expect_equal(qpcr$standards$min_detected, 3)
+  expect_equal(qpcr$figures$y_var, "cq")
+  expect_true(qpcr$figures$reverse_cq_axis)
+  expect_equal(qpcr$figures$colour, "base_name")
+  expect_true("linetype" %in% names(qpcr$figures)); expect_null(qpcr$figures$linetype)
+  expect_equal(qpcr$figures$facet, "target")
+  expect_equal(qpcr$figures$nd_cq, 40)
+  expect_equal(qpcr$figures[c("width", "height", "dpi")], list(width = 8, height = 6, dpi = 300))
+  expect_equal(qpcr$rules_preset, "inst/presets/qpcr_rules_default.yaml")
+  # Lists of items are never defaults (modifyList cannot merge them).
+  expect_null(qpcr[["rules"]]); expect_null(qpcr[["fields"]])
+})
+
+test_that("qpcr_defaults_path explains a package without the defaults file", {
+  # `stats` has no config/qpcr_default.yaml, like a broken or partial install of labtools.
+  expect_error(qpcr_defaults_path(package = "stats"), "qpcr_default.yaml", class = "qpcr_config_error")
+})
+
+test_that("the module default.yaml no longer holds a qpcr block", {
+  module_defaults <- yaml::read_yaml(test_path("../../modules/quantstudio/config/default.yaml"))
+  expect_null(module_defaults[["qpcr"]])
+  expect_named(module_defaults, c("analysis_name", "input_path", "output_dir"))
+})
+
+test_that("qpcr_default_settings reads the packaged defaults when no path is given", {
+  expect_equal(qpcr_default_settings(), qpcr_default_settings(qpcr_defaults_path()))
+  expect_equal(qpcr_default_settings()$figures$nd_cq, 40)
+})
+
+test_that("load_qpcr_run_config layers package defaults < module defaults < params", {
+  d <- withr::local_tempdir()
+  package_path <- file.path(d, "qpcr_default.yaml")
+  module_path <- file.path(d, "default.yaml")
+  params_path <- file.path(d, "params_x.yaml")
+  writeLines(c("qpcr:", "  ignore_case: true",
+               "  standards: {min_detected: 3}",
+               "  figures: {y_var: cq, colour: base_name, facet: target, dpi: 300}"), package_path)
+  # The module file overrides one package key and adds the required top-level keys.
+  writeLines(c("analysis_name: mod", "input_path: in/", "output_dir: out/",
+               "qpcr:", "  standards: {min_detected: 2}"), module_path)
+  # The params file overrides the module, a package key, and blanks `facet` with `~`.
+  writeLines(c("analysis_name: run_x", "qpcr:", "  standards: {min_detected: 5}",
+               "  figures: {dpi: 72, facet: ~}"), params_path)
+
+  cfg <- load_qpcr_run_config(params_path, module_path, package_path)
+  expect_equal(cfg$analysis_name, "run_x")                    # params > module
+  expect_equal(cfg$output_dir, "out/")                        # module kept
+  expect_equal(cfg$qpcr$standards$min_detected, 5)            # params > module > package
+  expect_true(cfg$qpcr$ignore_case)                           # package kept
+  expect_equal(cfg$qpcr$figures$dpi, 72)
+  expect_equal(cfg$qpcr$figures$colour, "base_name")
+  expect_true("facet" %in% names(cfg$qpcr$figures))           # explicit null is KEPT ...
+  expect_null(cfg$qpcr$figures$facet)                         # ... not restored to "target"
+
+  # Without a params override the module value wins over the package value.
+  writeLines("analysis_name: run_y", params_path)
+  expect_equal(load_qpcr_run_config(params_path, module_path, package_path)$qpcr$standards$min_detected, 2)
+  # The top-level keys keep the module file's order, with qpcr last (as the run logs show it).
+  expect_equal(names(load_qpcr_run_config(params_path, module_path, package_path))[1:4],
+               c("analysis_name", "input_path", "output_dir", "qpcr"))
+})
+
+test_that("load_qpcr_run_config with the shipped files equals the old single-file merge", {
+  # The values the module default.yaml used to hold under `qpcr:` now come from the package
+  # file; a params file loaded through both layers gets them unchanged.
+  cfg <- load_qpcr_run_config(test_path("../../modules/quantstudio/config/params_iso-r1.yaml"),
+                              test_path("../../modules/quantstudio/config/default.yaml"))
+  expect_equal(cfg$qpcr$figures$nd_cq, 40)
+  expect_equal(cfg$qpcr$timepoint$pattern, "_d")
+  expect_invisible(validate_qpcr_config(cfg, check_files = FALSE))
+})
+
+test_that("load_qpcr_run_config rejects a run without the required top-level keys", {
+  d <- withr::local_tempdir()
+  writeLines("analysis_name: m", file.path(d, "default.yaml"))
+  writeLines("qpcr: {ignore_case: true}", file.path(d, "params_x.yaml"))
+  expect_error(load_qpcr_run_config(file.path(d, "params_x.yaml"), file.path(d, "default.yaml")),
+               "output_dir")
 })

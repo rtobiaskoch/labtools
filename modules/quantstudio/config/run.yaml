@@ -1,5 +1,5 @@
-# run.yaml -- the run targets::tar_make() analyses (currently a copy of params_iso-r2.yaml).
-# To run another plate, copy its params_<runid>.yaml over this file (or edit it).
+# params_iso-r2.yaml -- WNV isolate run R2 (standard-curve run; passages and days).
+# Run it by copying this file to run.yaml, then targets::tar_make().
 # Merged over default.yaml; `rules:` is the FULL list (it replaces the preset, no merge).
 
 analysis_name: "wnv-iso_R2"

@@ -16,9 +16,11 @@ A ggplot object whose data has one row per well and target. It is larger than
 }
 \description{
 The platemap as an 8 x 12 grid (row A at the top, like the physical plate), one panel per
-target. Each tile shows the sample name and, under it, the Cq to 2 decimals; the tile is
-coloured by the Cq with low Cq **warm** (dark red) and high Cq **cool** (blue to purple),
-on one scale for all panels. A well that was not detected is a gray tile marked `ND`; a
+target. Each tile shows the sample name and, under it, the Cq to 2 decimals. The tile is
+coloured by the Cq relative to the **average** Cq of the detected wells: **red** at or below
+the average (the lowest Cq is the deepest red) and **blue** above it (the highest Cq is the
+deepest blue). Every coloured well is clearly red or blue (there is no white middle), on one
+scale for all panels, and the colour bar marks the average. A well that was not detected is a gray tile marked `ND`; a
 well with no sample name and no Cq is an empty tile (an unnamed well that has a Cq is
 still coloured and shows its Cq, so a signal in a blank well is not hidden). A well whose
 Amp Status is inconclusive and that counts as detected (see [read_quantstudio_results()])

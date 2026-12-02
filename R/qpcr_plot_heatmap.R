@@ -1,15 +1,50 @@
 # qpcr_plot_heatmap.R -- the plate heatmap: the platemap drawn as an 8 x 12 grid.
 #
-# One panel per target. Each tile is a well: the sample name over the Cq, and the tile colour
-# is the Cq, a LOW Cq (a lot of template) warm and a HIGH Cq cool. Wells that were not
+# One panel per target. Each tile is a well: the sample name over the Cq. The tile colour is
+# the Cq relative to the AVERAGE Cq of the plate: a Cq at or below the average is red (a LOW
+# Cq, a lot of template, is the deepest red) and a Cq above it is blue (the highest Cq is the
+# deepest blue). Every coloured well is clearly red or blue; there is no white middle. Wells that were not
 # detected are gray "ND" tiles; wells with no sample name and no Cq are empty tiles. It
 # shows every well of the plate, so a mistake in the platemap (a name in the wrong place, a
 # signal in a blank well) is easy to see. Pure: it builds a ggplot and writes nothing.
 
-# Colours of the heatmap: viridis "turbo", reversed so that the LOW end of the scale (low Cq,
-# the strongest signal) is dark red and the HIGH end is dark blue / purple. `n` colours.
-plate_heatmap_palette <- function(n = 256) {
-  viridisLite::viridis(n, option = "turbo", direction = -1)
+# The two colour ramps of the heatmap, each from the lightest to the deepest shade (ColorBrewer
+# "Reds" and "Blues", without the near-white steps, so even a well close to the average is
+# clearly red or blue). Each ramp is listed in the order plate_heatmap_fill() walks it:
+# `below` from the lowest Cq (deepest red) to the average (lightest red), `above` from just
+# above the average (lightest blue) to the highest Cq (deepest blue).
+plate_heatmap_ramps <- list(
+  below = c("#A50F15", "#DE2D26", "#FB6A4A", "#FCAE91"),
+  above = c("#BDD7E7", "#6BAED6", "#3182BD", "#08519C")
+)
+
+# The fill colour of each Cq: red for a Cq at or below `centre` (the average), blue above it,
+# deeper the further it is from `centre`. `low` and `high` are the Cq range that gets the
+# deepest shades. Colours are interpolated in Lab space, like ggplot2's own gradients. NA stays
+# NA. Pure; returns one colour (hex code) per value of `cq`.
+plate_heatmap_fill <- function(cq, low, centre, high) {
+  # 0 at `from`, 1 at `to`, clamped; 1 when the two coincide (nothing to spread over).
+  position <- function(x, from, to) {
+    if (to > from) pmin(pmax((x - from) / (to - from), 0), 1) else rep(1, length(x))
+  }
+  ramp <- function(colours, t) {
+    if (length(t) == 0) {
+      return(character(0))
+    }
+    grDevices::rgb(grDevices::colorRamp(colours, space = "Lab")(t), maxColorValue = 255)
+  }
+  fill <- rep(NA_character_, length(cq))
+  is_below <- !is.na(cq) & cq <= centre
+  is_above <- !is.na(cq) & cq > centre
+  # Below: 0 = lowest Cq (deepest red) .. 1 = the average (lightest red).
+  if (any(is_below)) {
+    fill[is_below] <- ramp(plate_heatmap_ramps$below, position(cq[is_below], low, centre))
+  }
+  # Above: 0 = just above the average (lightest blue) .. 1 = highest Cq (deepest blue).
+  if (any(is_above)) {
+    fill[is_above] <- ramp(plate_heatmap_ramps$above, position(cq[is_above], centre, high))
+  }
+  fill
 }
 
 # One-line note for the subtitle when an inconclusive well is marked with "*" on a tile.
@@ -40,12 +75,37 @@ fixed_tile_layer <- function(data, fill, border = "white") {
   ggplot2::geom_tile(data = data, fill = fill, colour = border, linewidth = 0.6)
 }
 
+# A Cq to one decimal, for the colour bar and the caption ("23.6").
+format_cq <- function(x) format(round(x, 1), nsmall = 1, trim = TRUE)
+
+# The colour scale of the heatmap: the red side below `centre`, the blue side above it, with a
+# step at the average. It is built from many colours from plate_heatmap_fill(), so the colour
+# bar and the tiles (and the black / white text chosen for them) cannot disagree. The bar is
+# labelled at the lowest Cq, the average and the highest Cq.
+plate_heatmap_fill_scale <- function(cq_range, centre, steps = 40) {
+  low <- cq_range[[1]]
+  high <- cq_range[[2]]
+  # The blue side starts a hair above the centre, so the two sides do not share a position.
+  nudge <- (high - low) * 1e-6
+  grid <- c(seq(low, centre, length.out = steps), seq(centre + nudge, high, length.out = steps))
+  ggplot2::scale_fill_gradientn(
+    colours = plate_heatmap_fill(grid, low, centre, high),
+    values = (grid - low) / (high - low),
+    limits = c(low, high),
+    breaks = c(low, centre, high),
+    labels = c(format_cq(low), paste0(format_cq(centre), " (avg)"), format_cq(high)),
+    name = "Cq"
+  )
+}
+
 #' Plate heatmap: every well coloured by its Cq
 #'
 #' The platemap as an 8 x 12 grid (row A at the top, like the physical plate), one panel per
-#' target. Each tile shows the sample name and, under it, the Cq to 2 decimals; the tile is
-#' coloured by the Cq with low Cq **warm** (dark red) and high Cq **cool** (blue to purple),
-#' on one scale for all panels. A well that was not detected is a gray tile marked `ND`; a
+#' target. Each tile shows the sample name and, under it, the Cq to 2 decimals. The tile is
+#' coloured by the Cq relative to the **average** Cq of the detected wells: **red** at or below
+#' the average (the lowest Cq is the deepest red) and **blue** above it (the highest Cq is the
+#' deepest blue). Every coloured well is clearly red or blue (there is no white middle), on one
+#' scale for all panels, and the colour bar marks the average. A well that was not detected is a gray tile marked `ND`; a
 #' well with no sample name and no Cq is an empty tile (an unnamed well that has a Cq is
 #' still coloured and shows its Cq, so a signal in a blank well is not hidden). A well whose
 #' Amp Status is inconclusive and that counts as detected (see [read_quantstudio_results()])
@@ -61,12 +121,13 @@ plot_plate_heatmap <- function(wells) {
   assert_plot_columns(wells, c("well_position", "target", "sample_name", "cq", "detected"), "wells")
 
   has_cq <- wells$detected %in% TRUE & !is.na(wells$cq)
-  # One colour scale for every panel, so the same Cq is the same colour everywhere.
+  # One colour scale for every panel, so the same Cq is the same colour everywhere. Its centre
+  # is the average Cq of the detected wells drawn: red at or below it, blue above it.
   cq_range <- if (any(has_cq)) range(wells$cq[has_cq]) else c(NA_real_, NA_real_)
+  cq_centre <- if (any(has_cq)) mean(wells$cq[has_cq]) else NA_real_
   if (!anyNA(cq_range) && cq_range[[1]] == cq_range[[2]]) {
     cq_range <- cq_range + c(-0.5, 0.5) # a single value would give a zero-width scale
   }
-  palette <- plate_heatmap_palette(256)
 
   plate <- wells |>
     dplyr::mutate(
@@ -89,7 +150,7 @@ plot_plate_heatmap <- function(wells) {
       ),
       # The colour each tile ends up with, to choose black or white text for it.
       tile_fill = dplyr::case_when(
-        .data$has_cq ~ palette[1 + round(255 * (.data$cq - cq_range[[1]]) / (cq_range[[2]] - cq_range[[1]]))],
+        .data$has_cq ~ plate_heatmap_fill(.data$cq, cq_range[[1]], cq_centre, cq_range[[2]]),
         .data$has_name ~ "grey85",
         TRUE ~ "white"
       ),
@@ -101,7 +162,7 @@ plot_plate_heatmap <- function(wells) {
     list(
       ggplot2::geom_tile(data = dplyr::filter(plate, .data$has_cq), ggplot2::aes(fill = .data$cq),
                          colour = "white", linewidth = 0.6),
-      ggplot2::scale_fill_gradientn(colours = palette, limits = cq_range, name = "Cq\n(low = warm)")
+      plate_heatmap_fill_scale(cq_range, cq_centre)
     )
   }
 
@@ -118,7 +179,11 @@ plot_plate_heatmap <- function(wells) {
     ggplot2::scale_y_discrete(limits = rev, name = NULL) +
     ggplot2::scale_x_continuous(breaks = 1:12, position = "top", name = NULL, expand = c(0, 0)) +
     ggplot2::facet_wrap(ggplot2::vars(.data$target), ncol = 1) +
-    ggplot2::labs(caption = "Gray: not detected (ND). Empty tiles: wells with no sample name and no Cq.") +
+    ggplot2::labs(caption = paste0(
+      if (any(has_cq)) paste0("Red: Cq at or below the average of the detected wells (", format_cq(cq_centre),
+                              "); blue: above it. ") else "",
+      "Gray: not detected (ND). Empty tiles: wells with no sample name and no Cq."
+    )) +
     ggplot2::theme_classic() +
     ggplot2::theme(axis.line = ggplot2::element_blank(), axis.ticks = ggplot2::element_blank(),
                    strip.background = ggplot2::element_blank(),

@@ -123,11 +123,13 @@ blank for standards (the amount loaded is nominal, not a measurement); `wells.cs
 `quantity`, so read it together with `copies_available`.
 
 **The plate heatmap** shows the plate as an 8 x 12 grid (row A at the top), one panel per target. Each tile has the
-sample name and the Cq, and its colour is the Cq: **low Cq warm (red), high Cq cool (blue/purple)**, on one scale
-for all panels. A gray tile marked `ND` was not detected; an empty tile is a well with no sample name and no Cq (a
-blank well that does have a Cq still shows it). An inconclusive well shows `*` after its Cq, with a note in the
-subtitle. It follows the ticked targets (the sample tick boxes do not apply, so the plate stays complete) and is
-saved wider than the other figures.
+sample name and the Cq. Its colour is the Cq relative to the **average Cq of the detected wells** on the plate: **red
+at or below the average, blue above it**, deeper the further the well is from the average (the lowest Cq is the
+deepest red, the highest the deepest blue). Every coloured well is clearly red or blue (no white middle), the scale
+is shared by all panels, and the colour bar and the caption state the average. A gray tile marked `ND` was not
+detected (it has no Cq to colour); an empty tile is a well with no sample name and no Cq (a blank well that does have
+a Cq still shows it). An inconclusive well shows `*` after its Cq, with a note in the subtitle. It follows the ticked
+targets (the sample tick boxes do not apply, so the plate stays complete) and is saved wider than the other figures.
 
 **What is in the download zip.** The figures as `.png` and `.pdf` (`timecourse`, `overview`, `standard_curve`,
 `platemap_heatmap`),

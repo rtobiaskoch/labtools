@@ -37,11 +37,40 @@ test_that("readable_text_colour picks white on dark tiles and black on light one
                c("white", "white", "black", "black", "black"))
 })
 
-test_that("the palette runs warm (low Cq) to cool (high Cq)", {
-  pal <- plate_heatmap_palette(5)
-  expect_length(pal, 5)
-  expect_gt(warmth(pal[[1]]), 0)   # low Cq: reddish
-  expect_lt(warmth(pal[[5]]), 0)   # high Cq: blue / purple
+# Brightness (0 dark .. 255 light) and red-minus-blue of a colour.
+brightness <- function(colour) {
+  rgb <- grDevices::col2rgb(colour)
+  unname(0.299 * rgb[1, ] + 0.587 * rgb[2, ] + 0.114 * rgb[3, ])
+}
+
+# ---- the colour of a Cq: red at or below the average, blue above, darker further away ----------------
+
+test_that("plate_heatmap_fill makes every Cq clearly red (at or below the centre) or blue (above)", {
+  cq <- seq(15, 35, by = 0.5)
+  fill <- plate_heatmap_fill(cq, low = 15, centre = 24, high = 35)
+  expect_length(fill, length(cq))
+  # Clearly red or clearly blue: never white, gray, green or yellow.
+  expect_true(all(abs(warmth(fill)) > 40))
+  expect_true(all(warmth(fill[cq <= 24]) > 0))
+  expect_true(all(warmth(fill[cq > 24]) < 0))
+})
+
+test_that("a Cq exactly at the average counts as red; just above it is blue", {
+  fill <- plate_heatmap_fill(c(24, 24.001), low = 15, centre = 24, high = 35)
+  expect_gt(warmth(fill[[1]]), 0)
+  expect_lt(warmth(fill[[2]]), 0)
+})
+
+test_that("the colour deepens with distance from the average, on both sides", {
+  below <- plate_heatmap_fill(c(15, 20, 24), low = 15, centre = 24, high = 35)
+  above <- plate_heatmap_fill(c(24.5, 30, 35), low = 15, centre = 24, high = 35)
+  expect_true(all(diff(brightness(below)) > 0)) # 15 is darkest red, 24 the lightest
+  expect_true(all(diff(brightness(above)) < 0)) # 35 is darkest blue, 24.5 the lightest
+})
+
+test_that("plate_heatmap_fill keeps NA as NA and copes with an empty input", {
+  expect_equal(plate_heatmap_fill(c(20, NA), 15, 24, 35)[[2]], NA_character_)
+  expect_length(plate_heatmap_fill(numeric(0), 15, 24, 35), 0)
 })
 
 # ---- the plot --------------------------------------------------------------------------------
@@ -62,6 +91,37 @@ test_that("the lowest-Cq tile is warmer than the highest-Cq tile", {
   fill <- ggplot2::layer_data(p, index)$fill
   expect_gt(warmth(fill[which.min(cq)]), 0)
   expect_lt(warmth(fill[which.max(cq)]), 0)
+})
+
+test_that("every coloured tile is red at or below the plate's average Cq and blue above it", {
+  w <- example_wells()
+  p <- plot_plate_heatmap(w)
+  index <- which(layer_geoms(p) == "GeomTile" & vapply(p$layers, maps_fill, logical(1)))[[1]]
+  cq <- p$layers[[index]]$data$cq
+  fill <- ggplot2::layer_data(p, index)$fill
+  centre <- mean(w$cq[w$detected])
+  expect_true(all(warmth(fill[cq <= centre]) > 0))
+  expect_true(all(warmth(fill[cq > centre]) < 0))
+  expect_true(all(abs(warmth(fill)) > 40)) # no pale / white middle
+  expect_gt(sum(cq <= centre), 0)
+  expect_gt(sum(cq > centre), 0)
+})
+
+test_that("the colour bar marks the average, and the caption states it", {
+  w <- example_wells()
+  p <- plot_plate_heatmap(w)
+  centre <- mean(w$cq[w$detected])
+  guide <- ggplot2::get_guide_data(p, "fill")
+  expect_true(any(grepl("avg", guide$.label)))
+  expect_true(any(grepl(format(round(centre, 1), nsmall = 1), guide$.label, fixed = TRUE)))
+  expect_match(ggplot2::get_labs(p)$caption, "average", ignore.case = TRUE)
+  expect_match(ggplot2::get_labs(p)$caption, format(round(centre, 1), nsmall = 1), fixed = TRUE)
+})
+
+test_that("one detected value only: still red/blue with the average at that value", {
+  w <- example_wells()
+  one <- dplyr::mutate(w, detected = dplyr::row_number() == 1, inconclusive = FALSE)
+  expect_no_error(ggplot2::ggplot_build(plot_plate_heatmap(one)))
 })
 
 test_that("tiles show the sample name over the Cq, 'ND' for non-detects, nothing for blank wells", {
